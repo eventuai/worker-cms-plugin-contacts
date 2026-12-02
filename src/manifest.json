@@ -196,6 +196,28 @@
     "@checked_at:datetime"
    ]
   },
+  "sensitiveFields": {
+   "contact": {
+    "fields": {
+     "primary_email": { "class": "pii", "search": "exact", "kind": "email" },
+     "email[*].email": { "class": "pii", "search": "exact", "kind": "email" },
+     "position[*].email": { "class": "pii", "search": "exact", "kind": "email" },
+     "position[*].general_email": { "class": "pii", "search": "exact", "kind": "email" },
+     "spouse[*].email": { "class": "pii", "search": "exact", "kind": "email" },
+     "assistant[*].email": { "class": "pii", "search": "exact", "kind": "email" }
+    }
+   },
+   "organization": {
+    "fields": {
+     "general_email": { "class": "pii", "search": "exact", "kind": "email" }
+    }
+   },
+   "email_quality": {
+    "fields": {
+     "email": { "class": "pii", "search": "exact", "kind": "email" }
+    }
+   }
+  },
   "taxonomyLists": {
    "contact": [
     "Contact Type",
