@@ -199,11 +199,11 @@
   "sensitiveFields": {
    "contact": {
     "fields": {
-     "primary_email": { "class": "pii", "search": "exact", "kind": "email" },
-     "email[*].email": { "class": "pii", "search": "exact", "kind": "email" },
-     "position[*].email": { "class": "pii", "search": "exact", "kind": "email" },
-     "spouse[*].email": { "class": "pii", "search": "exact", "kind": "email" },
-     "assistant[*].email": { "class": "pii", "search": "exact", "kind": "email" }
+     "primary_email": { "class": "pii", "search": "exact+ngram", "kind": "email" },
+     "email[*].email": { "class": "pii", "search": "exact+ngram", "kind": "email" },
+     "position[*].email": { "class": "pii", "search": "exact+ngram", "kind": "email" },
+     "spouse[*].email": { "class": "pii", "search": "exact+ngram", "kind": "email" },
+     "assistant[*].email": { "class": "pii", "search": "exact+ngram", "kind": "email" }
     }
    },
    "email_quality": {
