@@ -16,6 +16,7 @@ interface PluginEnv {
   PLUGIN_SECRET?: string;
   VERIFIER_API_URL?: string;
   VERIFIER_API_KEY?: string;
+  EMAIL_QUALITY_KEY?: string;
   VIEWS: Fetcher;
 }
 
@@ -43,7 +44,7 @@ async function renderedText(response: Response): Promise<string> {
 }
 
 function env(overrides: Partial<PluginEnv> = {}): PluginEnv {
-  return { VIEWS: views(), CMS_URL: 'https://cms.test', PLUGIN_SECRET: 'shared-secret', ...overrides };
+  return { VIEWS: views(), CMS_URL: 'https://cms.test', PLUGIN_SECRET: 'shared-secret', EMAIL_QUALITY_KEY: 'test-quality-key', ...overrides };
 }
 
 function request(path: string, init?: RequestInit): Request {
@@ -473,7 +474,7 @@ describe('email quality', () => {
     }), env({ VERIFIER_API_URL: 'https://verify.test/v1/verify', VERIFIER_API_KEY: 'key' }));
 
     expect(response.status).toBe(303);
-    expect(creates).toEqual([expect.objectContaining({ page_type: 'email_quality', name: 'uma@example.com', lect: expect.objectContaining({ email: 'uma@example.com', status: 'verified', quality: '100' }) })]);
+    expect(creates).toEqual([expect.objectContaining({ page_type: 'email_quality', name: 'Email quality record', slug: expect.stringMatching(/^eqk-[0-9a-f]{64}$/), lect: expect.objectContaining({ email: 'uma@example.com', status: 'verified', quality: '100' }) })]);
   });
 });
 

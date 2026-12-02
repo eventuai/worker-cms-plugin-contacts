@@ -1,6 +1,6 @@
 import { adminView } from '@lionrockjs/worker-cms-plugin';
 import { type CmsClient, type CmsPage } from './cms';
-import { qualityEmail, qualitySlug, qualityStatus, readEmailQuality, type QualityInput } from './email-quality-records';
+import { isLegacyQualityRecord, qualityEmail, qualitySlug, qualityStatus, readEmailQuality, QUALITY_RECORD_NAME, type QualityInput, type QualityKeyEnv } from './email-quality-records';
 export class QualityImportError extends Error {}
 function csvRows(text: string): string[][] {
   const rows: string[][] = []; let row: string[] = []; let value = ''; let quoted = false;
@@ -45,21 +45,23 @@ export function parseQualityReport(csv: string): QualityInput[] {
   if (!output.size) throw new QualityImportError('No email addresses found.');
   return [...output.values()];
 }
-export async function saveQuality(cms: CmsClient, input: QualityInput, existing?: CmsPage): Promise<boolean> {
+export async function saveQuality(cms: CmsClient, env: QualityKeyEnv, input: QualityInput, existing?: CmsPage): Promise<boolean> {
   const fields = Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'email'));
   if (existing && Object.entries(fields).every(([key, value]) => String(existing.lect[key] ?? '') === value)) return false;
   const lect = { ...fields, email: input.email, checked_at: new Date().toISOString() };
-  if (existing) await cms.update(existing.id, { lect });
-  else await cms.create({ page_type: 'email_quality', name: input.email, slug: await qualitySlug(input.email), lect });
+  // Writing a record saved before EMAIL_QUALITY_KEY also re-keys it.
+  if (existing && !isLegacyQualityRecord(existing)) await cms.update(existing.id, { lect });
+  else if (existing) await cms.update(existing.id, { name: QUALITY_RECORD_NAME, slug: await qualitySlug(env, input.email), lect });
+  else await cms.create({ page_type: 'email_quality', name: QUALITY_RECORD_NAME, slug: await qualitySlug(env, input.email), lect });
   return true;
 }
-export async function qualityImport(request: Request, cms: CmsClient, views: Fetcher, confirm: boolean, jsonOnly = false): Promise<Response> {
+export async function qualityImport(request: Request, cms: CmsClient, env: QualityKeyEnv, views: Fetcher, confirm: boolean, jsonOnly = false): Promise<Response> {
   if (request.method !== 'POST') return adminView(views, 'Import verifier results', 'quality-import', { action: '/admin/plugins/contacts/email-quality/import' }, jsonOnly);
   const form = await request.formData(); const file = form.get('file');
   if (file instanceof File && file.size > 10 * 1024 * 1024) throw new QualityImportError('Quality reports are limited to 10 MB.');
   const csv = file instanceof File && file.size ? await file.text() : String(form.get('csv') || '');
   const rows = parseQualityReport(csv);
-  const records = await readEmailQuality(cms, rows.map(row => row.email), false);
+  const records = await readEmailQuality(cms, env, rows.map(row => row.email), false);
   if (!confirm) return adminView(views, 'Review verifier results', 'quality-import', { confirm: true, csv, rows: rows.map(row => ({ ...row, status: row.status || '', previous: records.get(row.email) ? qualityStatus(records.get(row.email)!.lect) : '', exists: records.has(row.email) })), action: '/admin/plugins/contacts/email-quality/import/confirm' }, jsonOnly);
   // Reclassification on every pass is idempotent; at most 20 writes leaves headroom for report lookups.
   let writes = 0; let remaining = false;
@@ -68,7 +70,7 @@ export async function qualityImport(request: Request, cms: CmsClient, views: Fet
     const fields = Object.entries(row).filter(([key]) => key !== 'email');
     if (existing && fields.every(([key, value]) => String(existing.lect[key] ?? '') === value)) continue;
     if (writes >= 20) { remaining = true; break; }
-    try { if (await saveQuality(cms, row, existing)) writes++; }
+    try { if (await saveQuality(cms, env, row, existing)) writes++; }
     catch (error) { if (!/too many subrequests/i.test(error instanceof Error ? error.message : String(error))) throw error; remaining = true; break; }
   }
   if (!remaining) return new Response(null, { status: 303, headers: { Location: '/admin/plugins/contacts/email-quality?flash=Verifier+results+imported' } });

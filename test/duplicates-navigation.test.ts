@@ -44,7 +44,7 @@ describe('complete contact duplicate matching', () => {
 it('links simple contact search to contact-scoped host advanced search, preserving the term', async () => {
   const cms = { list: vi.fn(async () => ({ pages: [], total: 0 })) } as unknown as CmsClient;
   const views = { async fetch() { return new Response('{}'); } } as unknown as Fetcher;
-  const response = await contactsIndex(cms, views, new URL('https://contacts.test/contacts?q=Ada%20%26%20Co'), { canRead: true, canCreate: false, canUpdate: false, canDelete: false }, true);
+  const response = await contactsIndex(cms, { EMAIL_QUALITY_KEY: 'test-quality-key' }, views, new URL('https://contacts.test/contacts?q=Ada%20%26%20Co'), { canRead: true, canCreate: false, canUpdate: false, canDelete: false }, true);
   const { data: props } = await response.json() as { data: { advancedSearchHref: string } };
   const url = new URL(props.advancedSearchHref, 'https://cms.test');
   expect(url.pathname).toBe('/admin/advanced-search/contact'); expect(url.searchParams.get('search1')).toBe('Ada & Co');

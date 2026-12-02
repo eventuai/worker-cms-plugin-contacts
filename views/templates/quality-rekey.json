@@ -1,0 +1,4 @@
+{
+  "sections": { "main": { "type": "quality-rekey" } },
+  "order": ["main"]
+}

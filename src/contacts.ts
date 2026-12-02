@@ -1,4 +1,4 @@
-import { readEmailQuality, qualityEmail, qualityStatus } from './email-quality-records';
+import { readEmailQuality, qualityEmail, qualityStatus, type QualityKeyEnv } from './email-quality-records';
 import { duplicateContacts } from './contact-duplicates';
 import { contactEmailOptions } from './contact-email';
 // ============================================================
@@ -20,13 +20,13 @@ import { adminView, parseCmsUser } from '@lionrockjs/worker-cms-plugin';
 export const ADMIN_BASE = `/admin/plugins/${PLUGIN_ID}`;
 const LIST_LIMIT = 200;
 
-export async function contactsIndex(cms: CmsClient, views: Fetcher, url: URL, access: ContactsAccess, jsonOnly = false): Promise<Response> {
+export async function contactsIndex(cms: CmsClient, env: QualityKeyEnv, views: Fetcher, url: URL, access: ContactsAccess, jsonOnly = false): Promise<Response> {
   const q = (url.searchParams.get('q') ?? '').trim();
   const flash = (url.searchParams.get('flash') ?? '').trim();
   const offset = Math.max(0, Number.parseInt(url.searchParams.get('offset') ?? '0', 10) || 0);
   const { pages, total } = await cms.list('contact', { q: q || undefined, limit: LIST_LIMIT, offset });
   const rows = pages.map((page) => contactRow(page));
-  const qualities = await readEmailQuality(cms, rows.flatMap(row => row.emails));
+  const qualities = await readEmailQuality(cms, env, rows.flatMap(row => row.emails));
   for (const row of rows) {
     const quality = qualities.get(qualityEmail(row.email));
     if (quality) row.emailStatus = qualityStatus(quality.lect);

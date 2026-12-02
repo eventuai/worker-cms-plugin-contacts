@@ -1,4 +1,6 @@
 import { qualityImport, QualityImportError } from './quality-import';
+import { qualityRekey } from './quality-rekey';
+import { QualityKeyMissingError } from './email-quality-records';
 // ============================================================
 // Worker CMS plugin — "contacts" suite (CRM + email quality + reports).
 //
@@ -98,6 +100,7 @@ export default {
         return await handleAdmin(request, env, url);
       } catch (error) {
         if (error instanceof QualityImportError) return adminView(env.VIEWS, 'Import verifier results', 'error', { heading: 'Invalid verifier report', message: error.message });
+        if (error instanceof QualityKeyMissingError) return adminView(env.VIEWS, 'Contacts', 'error', { heading: 'Email quality key not configured', message: error.message });
         if (error instanceof CmsNotConfiguredError) {
           return adminView(env.VIEWS, 'Contacts', 'error', {
             heading: 'CMS link not configured',
@@ -136,7 +139,7 @@ async function handleAdmin(request: Request, env: PluginEnv, url: URL): Promise<
 
   if (section === 'contacts') {
     const sub = segments[1] ?? '';
-    if (!sub) return contactsIndex(cms, env.VIEWS, url, access, jsonOnly);
+    if (!sub) return contactsIndex(cms, env, env.VIEWS, url, access, jsonOnly);
     if (sub === 'bulk-delete' && request.method === 'POST') {
       if (!access.canDelete) return forbidden();
       return bulkDeleteContacts(request, cms);
@@ -168,11 +171,15 @@ async function handleAdmin(request: Request, env: PluginEnv, url: URL): Promise<
   if (section === 'email-quality') {
     if (segments[1] === 'import') {
       if (!access.canUpdate) return forbidden();
-      return await qualityImport(request, cms, env.VIEWS, segments[2] === 'confirm', jsonOnly);
+      return await qualityImport(request, cms, env, env.VIEWS, segments[2] === 'confirm', jsonOnly);
+    }
+    if (segments[1] === 'rekey') {
+      if (!access.canUpdate) return forbidden();
+      return qualityRekey(request, cms, env, env.VIEWS, jsonOnly);
     }
     if (segments[1] === 'status' && request.method === 'POST') {
       if (!access.canUpdate) return forbidden();
-      return setEmailStatus(request, cms);
+      return setEmailStatus(request, cms, env);
     }
     if (segments[1] === 'submit' && request.method === 'POST') {
       if (!access.canUpdate) return forbidden();
@@ -185,7 +192,7 @@ async function handleAdmin(request: Request, env: PluginEnv, url: URL): Promise<
     return contactQualityReport(cms, env.VIEWS, jsonOnly);
   }
 
-  return contactsIndex(cms, env.VIEWS, new URL(`${url.origin}${ADMIN_BASE}/contacts`), access, jsonOnly);
+  return contactsIndex(cms, env, env.VIEWS, new URL(`${url.origin}${ADMIN_BASE}/contacts`), access, jsonOnly);
 }
 
 function wantsJson(url: URL): boolean {

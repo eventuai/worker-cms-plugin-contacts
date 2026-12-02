@@ -1,4 +1,4 @@
-import { readEmailQuality, qualityEmail, qualityStatus, type QualityInput } from './email-quality-records';
+import { readEmailQuality, qualityEmail, qualityStatus, type QualityInput, type QualityKeyEnv } from './email-quality-records';
 import { saveQuality } from './quality-import';
 import { primaryEdmEmail } from './contact-email';
 // Email quality is stored per normalized address in private email_quality pages.
@@ -8,7 +8,7 @@ import { CmsClient, attr, contactEmails, contactRow } from './cms';
 import { ADMIN_BASE } from './contacts';
 import { adminView } from '@lionrockjs/worker-cms-plugin';
 
-export interface VerifierEnv {
+export interface VerifierEnv extends QualityKeyEnv {
   VERIFIER_API_URL?: string;
   VERIFIER_API_KEY?: string;
 }
@@ -28,7 +28,7 @@ export async function emailQualityIndex(
 
   const offset = Math.max(0, Number.parseInt(url.searchParams.get('offset') || '0', 10) || 0);
   const { pages: contacts, total } = await cms.list('contact', { q: q || undefined, limit: 100, offset });
-  const records = await readEmailQuality(cms, [...contacts.flatMap(page => contactEmails(page.lect)), ...(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q) ? [q] : [])]);
+  const records = await readEmailQuality(cms, env, [...contacts.flatMap(page => contactEmails(page.lect)), ...(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q) ? [q] : [])]);
   const rows: Array<Record<string, unknown>> = [];
   const counts: Record<string, number> = {};
   for (const page of contacts) {
@@ -51,7 +51,7 @@ export async function emailQualityIndex(
   const pageHref = (start: number) => `${ADMIN_BASE}/email-quality?${new URLSearchParams({ q, offset: String(start) })}`;
   return adminView(views, 'Email Quality', 'email-quality', {
     q, flash, canUpdate, searchAction: `${ADMIN_BASE}/email-quality`, submitAction: `${ADMIN_BASE}/email-quality/submit?offset=${offset}`,
-    importHref: `${ADMIN_BASE}/email-quality/import`, verifierConfigured: Boolean(env.VERIFIER_API_URL && env.VERIFIER_API_KEY),
+    importHref: `${ADMIN_BASE}/email-quality/import`, rekeyHref: `${ADMIN_BASE}/email-quality/rekey`, verifierConfigured: Boolean(env.VERIFIER_API_URL && env.VERIFIER_API_KEY),
     counts: STATUSES.map(status => ({ label: status, value: counts[status] || 0 })),
     rows: q ? rows : unverified, rowCount: (q ? rows : unverified).length, isSearch: !!q,
     previousHref: offset > 0 ? pageHref(Math.max(0, offset - 100)) : '', nextHref: offset + contacts.length < total ? pageHref(offset + 100) : '',
@@ -59,7 +59,7 @@ export async function emailQualityIndex(
 }
 
 /** Manual per-address override; requests without email retain the legacy contact-wide API. */
-export async function setEmailStatus(request: Request, cms: CmsClient): Promise<Response> {
+export async function setEmailStatus(request: Request, cms: CmsClient, env: QualityKeyEnv): Promise<Response> {
   const form = await request.formData();
   const contactId = Number(form.get('contact_id'));
   const status = String(form.get('status') ?? '').trim().toLowerCase();
@@ -71,8 +71,8 @@ export async function setEmailStatus(request: Request, cms: CmsClient): Promise<
   const email = qualityEmail(form.get('email'));
   if (email) {
     if (!contactEmails(page.lect).includes(email)) return new Response('Email does not belong to this contact.', { status: 400 });
-    const existing = (await readEmailQuality(cms, [email], false)).get(email);
-    await saveQuality(cms, { email, status, quality: status === 'verified' ? '100' : status === 'invalid' ? '0' : status === 'risky' ? '50' : '', source: 'manual', contact_id: String(contactId) }, existing);
+    const existing = (await readEmailQuality(cms, env, [email], false)).get(email);
+    await saveQuality(cms, env, { email, status, quality: status === 'verified' ? '100' : status === 'invalid' ? '0' : status === 'risky' ? '50' : '', source: 'manual', contact_id: String(contactId) }, existing);
   } else {
     // Compatibility for older integrations using the contact-wide override endpoint.
     await cms.update(contactId, { lect: { email_status: status } });
@@ -90,7 +90,7 @@ export async function submitToVerifier(cms: CmsClient, env: VerifierEnv, offset 
 
   const { pages: contacts } = await cms.list('contact', { limit: 100, offset });
   const inventory = [...new Set(contacts.flatMap(page => contactEmails(page.lect)))];
-  const records = await readEmailQuality(cms, inventory, false);
+  const records = await readEmailQuality(cms, env, inventory, false);
   const legacyVerified = new Set(contacts.filter(page => ['verified', 'invalid', 'risky', 'pending'].includes(attr(page.lect, 'email_status'))).map(page => qualityEmail(primaryEdmEmail(page.lect))));
   const targets = inventory.filter(email => records.has(email) ? qualityStatus(records.get(email)!.lect) === 'unverified' : !legacyVerified.has(email)).slice(0, 20);
   if (!targets.length) return redirect(`${ADMIN_BASE}/email-quality?offset=${offset}&flash=Nothing+to+verify+on+this+contact+page`);
@@ -115,7 +115,7 @@ export async function submitToVerifier(cms: CmsClient, env: VerifierEnv, offset 
   for (const email of targets) {
     const status = byEmail.get(email) || 'pending';
     const row: QualityInput = { email, status, quality: status === 'verified' ? '100' : status === 'invalid' ? '0' : status === 'risky' ? '50' : '', source: 'verifier' };
-    await saveQuality(cms, row, records.get(email));
+    await saveQuality(cms, env, row, records.get(email));
   }
   return redirect(`${ADMIN_BASE}/email-quality?offset=${offset}&flash=${encodeURIComponent(`Submitted ${targets.length} address(es). Repeat for remaining addresses on this contact page.`)}`);
 }

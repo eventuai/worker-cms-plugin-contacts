@@ -3,7 +3,7 @@
     <h1 class="text-2xl font-bold text-gray-900">Email Quality</h1>
     <p class="mt-1 text-sm text-gray-500">Verification status across every contact's email addresses.</p>
   </div>
-  {% if canUpdate %}<div class="flex flex-wrap gap-2"><a class="inline-block px-4 py-2 rounded-lg text-sm font-semibold border border-gray-300 text-gray-700" href="{{ importHref }}">Import verifier CSV</a><form method="post" action="{{ submitAction }}">
+  {% if canUpdate %}<div class="flex flex-wrap gap-2"><a class="inline-block px-4 py-2 rounded-lg text-sm font-semibold border border-gray-300 text-gray-700" href="{{ importHref }}">Import verifier CSV</a><a class="inline-block px-4 py-2 rounded-lg text-sm font-semibold border border-gray-300 text-gray-700" href="{{ rekeyHref }}">Re-key records</a><form method="post" action="{{ submitAction }}">
     <button class="inline-block px-4 py-2 rounded-lg text-sm font-semibold border border-transparent bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer" type="submit">Verify unverified addresses on this page</button>
   </form></div>{% endif %}
 </div>
