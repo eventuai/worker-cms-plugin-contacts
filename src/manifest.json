@@ -88,10 +88,10 @@
       "client",
       "*organization",
       "@website",
-      "@direct_phone:phone",
-      "@general_phone:phone",
+      "@direct_phone:tel",
+      "@general_phone:tel",
       "@direct_phone_ext",
-      "@fax:phone",
+      "@fax:tel",
       "@email:email",
       "@general_email:email",
       "organization_name",
@@ -109,7 +109,7 @@
     {
      "phone": [
       "@type",
-      "@phone:phone"
+      "@phone:tel"
      ]
     },
     {
@@ -120,7 +120,7 @@
     },
     {
      "home": [
-      "@phone:phone",
+      "@phone:tel",
       "address"
      ]
     },
@@ -132,15 +132,15 @@
     {
      "spouse": [
       "@email",
-      "@phone:phone",
+      "@phone:tel",
       "name"
      ]
     },
     {
      "assistant": [
       "@email:email",
-      "@mobile:phone",
-      "@work_phone:phone",
+      "@mobile:tel",
+      "@work_phone:tel",
       "name"
      ]
     },
@@ -168,7 +168,7 @@
     "@tax_id",
     "@website",
     "@general_email:email",
-    "@general_phone:phone",
+    "@general_phone:tel",
     "@remarks",
     "name",
     "description:richtext/md",
