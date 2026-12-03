@@ -1,3 +1,4 @@
+<link rel="stylesheet" href="/admin/plugins/contacts/assets/contacts.css">
 <div class="flex items-center justify-between gap-4 mb-4">
   <div>
     <a class="inline-block text-xs text-gray-500 mb-1 hover:text-indigo-700" href="{{ backHref }}">← Contacts</a>
@@ -7,7 +8,7 @@
 </div>
 
 {% for tier in tiers %}
-<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6" style="margin-bottom:1rem">
+<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 contacts-mb-4">
   <div class="flex items-center justify-between gap-4 mb-4">
     <h2 class="text-lg font-bold text-gray-900">Tier {{ tier.tier }} — {{ tier.label }}</h2>
     <div class="text-sm text-gray-500">{{ tier.count }} ({{ tier.percent }}%)</div>

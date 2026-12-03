@@ -26,6 +26,10 @@
   {
    "path": "/assets/contacts-bulk.js",
    "label": "Contacts list bulk selection (select all + selected count)"
+  },
+  {
+   "path": "/assets/contacts.css",
+   "label": "Contacts admin stylesheet"
   }
  ],
  "nav": [

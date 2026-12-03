@@ -5,7 +5,7 @@
 // through the real Liquid templates so assertions cover the actual HTML.
 // ============================================================
 
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker from '../src/index';
@@ -338,6 +338,31 @@ describe('contacts admin', () => {
       expect(response.status).toBe(200);
       expect(response.headers.get('content-type')).toContain('text/javascript');
       expect(await response.text()).toContain('contacts-bulk-form');
+    }
+  });
+
+  it('declares and serves the stylesheet linked by every admin section', async () => {
+    const assetPath = '/assets/contacts.css';
+    const manifestResponse = await plugin.fetch(request('/__plugin/manifest'), env());
+    const manifest = await manifestResponse.json() as { assets: Array<{ path: string }> };
+    expect(manifest.assets.map((asset) => asset.path)).toContain(assetPath);
+
+    const response = await plugin.fetch(new Request(`https://contacts.test${assetPath}`), env());
+    expect(response.status).toBe(200);
+    const css = await response.text();
+    const adminAsset = await plugin.fetch(request(`/__plugin/admin${assetPath}`), env());
+    expect(adminAsset.status).toBe(200);
+    expect(await adminAsset.text()).toBe(css);
+
+    const sections = new URL('../views/sections/', import.meta.url);
+    for (const name of await readdir(fileURLToPath(sections.href))) {
+      if (!name.endsWith('.liquid')) continue;
+      const source = await readFile(fileURLToPath(new URL(name, sections).href), 'utf8');
+      expect(source, name).toContain(`<link rel="stylesheet" href="/admin/plugins/contacts${assetPath}">`);
+      expect(source, name).not.toMatch(/\sstyle\s*=|<style\b/i);
+      for (const [className] of source.matchAll(/\bcontacts-m[bt]-\d+\b/g)) {
+        expect(css, name).toContain(`.${className} {`);
+      }
     }
   });
 

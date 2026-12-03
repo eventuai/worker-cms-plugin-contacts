@@ -1,3 +1,4 @@
+<link rel="stylesheet" href="/admin/plugins/contacts/assets/contacts.css">
 <div class="flex items-center justify-between gap-4 mb-4">
   <div>
     <h1 class="text-2xl font-bold text-gray-900">Organizations</h1>
@@ -10,7 +11,7 @@
 </div>
 
 {% if flash != blank %}
-<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6" style="margin-bottom:1rem">
+<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 contacts-mb-4">
   <p class="text-sm text-gray-700">{{ flash }}</p>
 </div>
 {% endif %}
@@ -51,7 +52,7 @@
 </div>
 
 {% if hasPrev or hasNext %}
-<div class="flex items-center justify-between gap-4 mb-4" style="margin-top:1rem">
+<div class="flex items-center justify-between gap-4 mb-4 contacts-mt-4">
   <div>{% if hasPrev %}<a class="text-indigo-600 font-medium hover:text-indigo-800 text-sm" href="{{ prevHref }}">← Previous</a>{% endif %}</div>
   <div class="text-sm text-gray-500">Showing {{ offset | plus: 1 }}–{{ offset | plus: count }} of {{ total }}</div>
   <div>{% if hasNext %}<a class="text-indigo-600 font-medium hover:text-indigo-800 text-sm" href="{{ nextHref }}">Next →</a>{% endif %}</div>

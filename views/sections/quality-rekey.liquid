@@ -1,3 +1,4 @@
+<link rel="stylesheet" href="/admin/plugins/contacts/assets/contacts.css">
 <div class="flex items-center justify-between gap-4 mb-4">
   <div>
     <a class="inline-block text-xs text-gray-500 mb-1 hover:text-indigo-700" href="/admin/plugins/contacts/email-quality">← Email Quality</a>
@@ -6,12 +7,12 @@
   </div>
 </div>
 
-<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6" style="margin-bottom:1rem">
+<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 contacts-mb-4">
   {% if hasPass %}<p class="text-sm text-gray-700">This pass re-keyed {{ rekeyed }} record{% if rekeyed != 1 %}s{% endif %}.</p>{% endif %}
   {% if done %}
   <p class="mt-1 text-sm text-gray-700">Every email quality record is re-keyed. Nothing left to do.</p>
   {% else %}
-  <form method="post" action="{{ action }}" style="margin-top:1rem">
+  <form method="post" action="{{ action }}" class="contacts-mt-4">
     <input type="hidden" name="cursor" value="{{ cursor }}">
     <input type="hidden" name="clean" value="{% if clean %}1{% else %}0{% endif %}">
     <button class="inline-block px-4 py-2 rounded-lg text-sm font-semibold border border-transparent bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer" type="submit">{% if hasPass %}Continue{% else %}Run{% endif %}</button>

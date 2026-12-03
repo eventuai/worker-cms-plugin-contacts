@@ -1,3 +1,4 @@
+<link rel="stylesheet" href="/admin/plugins/contacts/assets/contacts.css">
 <div class="flex items-center justify-between gap-4 mb-4">
   <div>
     <h1 class="text-2xl font-bold text-gray-900">Email Quality</h1>
@@ -9,16 +10,16 @@
 </div>
 
 {% if flash != blank %}
-<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6" style="margin-bottom:1rem">
+<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 contacts-mb-4">
   <p class="text-sm text-gray-700">{{ flash | t }}</p>
 </div>
 {% endif %}
 
 {% unless verifierConfigured %}
-<p class="mt-1 text-sm text-gray-500" style="margin-bottom:1rem">External verifier not configured — set <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">VERIFIER_API_URL</code> and <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">VERIFIER_API_KEY</code> to enable batch verification. Statuses can still be set by hand below.</p>
+<p class="mt-1 text-sm text-gray-500 contacts-mb-4">External verifier not configured — set <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">VERIFIER_API_URL</code> and <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs font-mono">VERIFIER_API_KEY</code> to enable batch verification. Statuses can still be set by hand below.</p>
 {% endunless %}
 
-<div class="grid grid-cols-2 sm:grid-cols-3 gap-2" style="margin-bottom:1rem">
+<div class="grid grid-cols-2 sm:grid-cols-3 gap-2 contacts-mb-4">
   {% for stat in counts %}
   <div class="border border-gray-200 rounded-lg p-3 text-center">
     <div class="text-2xl font-bold text-gray-900">{{ stat.value }}</div>
@@ -33,7 +34,7 @@
   {% if q != blank %}<a class="inline-block px-4 py-2 rounded-lg text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50" href="{{ searchAction }}">Clear</a>{% endif %}
 </form>
 
-<h2 class="text-lg font-bold text-gray-900" style="margin-bottom:.5rem">{% if isSearch %}Search results{% else %}Unverified emails{% endif %} ({{ rowCount }})</h2>
+<h2 class="text-lg font-bold text-gray-900 contacts-mb-2">{% if isSearch %}Search results{% else %}Unverified emails{% endif %} ({{ rowCount }})</h2>
 <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
   <table class="w-full text-left text-sm">
     <thead class="bg-gray-50 border-b border-gray-200">
