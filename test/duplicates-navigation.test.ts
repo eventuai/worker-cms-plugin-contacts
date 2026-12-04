@@ -25,7 +25,7 @@ describe('complete contact duplicate matching', () => {
       return Response.json({ pages: pages.slice(offset, offset + limit), total: pages.length });
     }));
     const cms = new CmsClient({ CMS_URL: 'https://cms.test', PLUGIN_SECRET: 'secret' });
-    const response = await checkDuplicate(cms, new URL('https://contacts.test/check-duplicate.json?email=%20TARGET@EXAMPLE.COM%20'));
+    const response = await checkDuplicate(cms, new URL('https://contacts.test/check-duplicate.json?email=%20TARGET@EXAMPLE.COM%20'), true);
     expect((await response.json() as { duplicates: Array<{ id: number }> }).duplicates.map(p => p.id)).toEqual([501, 502]);
     expect(queries.map(url => url.searchParams.get('offset') || '0')).toEqual(['0', '500']);
     expect(queries.every(url => url.searchParams.get('page_type') === 'contact')).toBe(true);
@@ -44,7 +44,7 @@ describe('complete contact duplicate matching', () => {
 it('links simple contact search to contact-scoped host advanced search, preserving the term', async () => {
   const cms = { list: vi.fn(async () => ({ pages: [], total: 0 })) } as unknown as CmsClient;
   const views = { async fetch() { return new Response('{}'); } } as unknown as Fetcher;
-  const response = await contactsIndex(cms, { EMAIL_QUALITY_KEY: 'test-quality-key' }, views, new URL('https://contacts.test/contacts?q=Ada%20%26%20Co'), { canRead: true, canCreate: false, canUpdate: false, canDelete: false }, true);
+  const response = await contactsIndex(cms, { EMAIL_QUALITY_KEY: 'test-quality-key' }, views, new URL('https://contacts.test/contacts?q=Ada%20%26%20Co'), { canRead: true, canRevealPii: true, canCreate: false, canUpdate: false, canDelete: false }, true);
   const { data: props } = await response.json() as { data: { advancedSearchHref: string } };
   const url = new URL(props.advancedSearchHref, 'https://cms.test');
   expect(url.pathname).toBe('/admin/advanced-search/contact'); expect(url.searchParams.get('search1')).toBe('Ada & Co');

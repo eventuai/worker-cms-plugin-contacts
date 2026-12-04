@@ -37,15 +37,18 @@ function fieldValues(value: unknown): string[] {
   }))];
 }
 
-function profileFields(lect: Record<string, unknown>, definitions: string[]) {
+const sensitivePaths = new Set(Object.keys(manifest.contentTypes.sensitiveFields.contact.fields));
+
+function profileFields(lect: Record<string, unknown>, definitions: string[], canRevealPii: boolean, prefix = '') {
   return definitions.flatMap(definition => {
     const [key] = definition.replace(/^[@*]/, '').split(':');
     const isPointer = definition.startsWith('*');
     const values = fieldValues(isPointer ? pointer(lect, key) : lect[key]);
     if (!values.length) return [];
+    const visibleValues = !canRevealPii && sensitivePaths.has(prefix + key) ? ['***'] : values;
     const title = key.replaceAll('_', ' ').replace(/\b(?:id|rsvp|url)\b/g, acronym => acronym.toUpperCase());
     const label = fieldLabels[key] ?? (isPointer ? `${title[0].toUpperCase()}${title.slice(1)} ID` : title[0].toUpperCase() + title.slice(1));
-    return [{ label, values, isDate: key === 'date' || key === 'birthday', isDateTime: key === 'updated_at' }];
+    return [{ label, values: visibleValues, isDate: key === 'date' || key === 'birthday', isDateTime: key === 'updated_at' }];
   });
 }
 
@@ -85,12 +88,12 @@ export async function contactProfile(
     for (const [key, rowFields] of Object.entries(definition)) {
       const rows = items(lect, key)
         .filter(row => row && typeof row === 'object')
-        .map(row => profileFields(row, key === 'spouse' ? [...rowFields, '@mobile'] : rowFields))
+        .map(row => profileFields(row, key === 'spouse' ? [...rowFields, '@mobile'] : rowFields, access.canRevealPii, `${key}[*].`))
         .filter(row => row.length);
       if (rows.length) groups.push({ label: groupNames[key] ?? key, rows });
     }
   }
-  const fields = profileFields(lect, fieldDefinitions);
+  const fields = profileFields(lect, fieldDefinitions, access.canRevealPii);
   if (fields.length) groups.splice(groups[0]?.label === groupNames.position ? 1 : 0, 0, { label: 'Contact details', rows: [fields] });
 
   const tagsByTaxonomy = new Map<string, string[]>();
@@ -100,7 +103,7 @@ export async function contactProfile(
     tagsByTaxonomy.set(tag.taxonomy, names);
   }
   const tagGroups = [...tagsByTaxonomy].map(([label, tags]) => ({ label, tags }));
-  const cards = cardKeys.flatMap(key => fieldValues(lect[key]).flatMap(value => {
+  const cards = (access.canRevealPii ? cardKeys : []).flatMap(key => fieldValues(lect[key]).flatMap(value => {
     const href = cardUrl(value);
     return href ? [href] : [];
   }));

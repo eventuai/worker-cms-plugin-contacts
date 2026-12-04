@@ -50,6 +50,7 @@ function env(overrides: Partial<PluginEnv> = {}): PluginEnv {
 function request(path: string, init?: RequestInit): Request {
   const headers = new Headers(init?.headers);
   if (!headers.has('x-plugin-secret')) headers.set('x-plugin-secret', 'shared-secret');
+  if (!headers.has('x-cms-user')) headers.set('x-cms-user', '{"pii_reveal":true}');
   return new Request(`https://contacts.test${path}`, { ...init, headers });
 }
 
@@ -144,6 +145,28 @@ afterEach(() => {
 });
 
 describe('contacts admin', () => {
+  it('withholds personal email from the list, profile and typeahead payloads', async () => {
+    fakeCms([{ ...ADA, lect: { ...ADA.lect, primary_email: 'ada@personal.example', attachment: '/media/private-card.jpg' } }]);
+    const headers = { 'x-cms-user': JSON.stringify({ role: 'staff', permissions: ['contacts:update'], pii_reveal: false }) };
+    for (const path of ['/contacts', '/contacts/11', '/contacts/search.json?q=ada', '/contacts/check-duplicate.json?name=Ada%20Lovelace']) {
+      const response = await plugin.fetch(request('/__plugin/admin' + path, { headers }), env());
+      expect(response.status).toBe(200);
+      const text = await response.text();
+      expect(text).toContain('Ada Lovelace');
+      expect(text).not.toContain('ada@personal.example');
+      expect(text).not.toContain('/media/private-card.jpg');
+      expect(text).not.toContain('primary-email');
+    }
+    for (const path of ['/email-quality', '/contacts/check-duplicate.json?email=ada%40personal.example']) {
+      const response = await plugin.fetch(request('/__plugin/admin' + path, { headers }), env());
+      expect(response.status).toBe(403);
+    }
+    const write = await plugin.fetch(request('/__plugin/admin/contacts/11/primary-email', {
+      method: 'POST', headers, body: new URLSearchParams({ primary_email: 'ada@personal.example' }),
+    }), env());
+    expect(write.status).toBe(403);
+  });
+
   it('lists and searches contacts with names linking to read-only profiles', async () => {
     fakeCms([ADA, GRACE]);
     const response = await plugin.fetch(request('/__plugin/admin/contacts?q=ada'), env());
@@ -603,7 +626,7 @@ describe('primary eDM email preference', () => {
     expect(html).toContain('value="pa@example.com"');
     expect(html).not.toContain('spouse@example.com');
     expect(html).toContain('>eDM</span>');
-    const readOnly = await plugin.fetch(request('/__plugin/admin/contacts', { headers: { 'x-cms-user': JSON.stringify({ role: 'viewer', permissions: ['contacts:read'] }) } }), env());
+    const readOnly = await plugin.fetch(request('/__plugin/admin/contacts', { headers: { 'x-cms-user': JSON.stringify({ role: 'viewer', permissions: ['contacts:read'], pii_reveal: true }) } }), env());
     const readHtml = await renderedText(readOnly);
     expect(readHtml).toContain('work@example.com');
     expect(readHtml).not.toContain('name="primary_email"');

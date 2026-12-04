@@ -145,11 +145,11 @@ async function handleAdmin(request: Request, env: PluginEnv, url: URL): Promise<
       return bulkDeleteContacts(request, cms);
     }
     if (/^[1-9]\d*$/.test(sub) && segments[2] === 'primary-email' && request.method === 'POST') {
-      if (!access.canUpdate) return forbidden();
+      if (!access.canUpdate || !access.canRevealPii) return forbidden();
       return setPrimaryEmail(request, cms, Number(sub));
     }
-    if (sub === 'check-duplicate.json') return checkDuplicate(cms, url);
-    if (sub === 'search.json') return searchJson(cms, url);
+    if (sub === 'check-duplicate.json') return checkDuplicate(cms, url, access.canRevealPii);
+    if (sub === 'search.json') return searchJson(cms, url, access.canRevealPii);
     if (/^[1-9]\d*$/.test(sub) && segments.length === 2) {
       if (request.method !== 'GET') return new Response('method not allowed', { status: 405, headers: { Allow: 'GET' } });
       return contactProfile(cms, env.VIEWS, Number(sub), url, access, jsonOnly);
@@ -169,6 +169,7 @@ async function handleAdmin(request: Request, env: PluginEnv, url: URL): Promise<
   }
 
   if (section === 'email-quality') {
+    if (!access.canRevealPii) return forbidden();
     if (segments[1] === 'import') {
       if (!access.canUpdate) return forbidden();
       return await qualityImport(request, cms, env, env.VIEWS, segments[2] === 'confirm', jsonOnly);

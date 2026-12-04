@@ -26,10 +26,21 @@ export async function contactsIndex(cms: CmsClient, env: QualityKeyEnv, views: F
   const offset = Math.max(0, Number.parseInt(url.searchParams.get('offset') ?? '0', 10) || 0);
   const { pages, total } = await cms.list('contact', { q: q || undefined, limit: LIST_LIMIT, offset });
   const rows = pages.map((page) => contactRow(page));
-  const qualities = await readEmailQuality(cms, env, rows.flatMap(row => row.emails));
-  for (const row of rows) {
-    const quality = qualities.get(qualityEmail(row.email));
-    if (quality) row.emailStatus = qualityStatus(quality.lect);
+  if (access.canRevealPii) {
+    const qualities = await readEmailQuality(cms, env, rows.flatMap(row => row.emails));
+    for (const row of rows) {
+      const quality = qualities.get(qualityEmail(row.email));
+      if (quality) row.emailStatus = qualityStatus(quality.lect);
+    }
+  } else {
+    for (const row of rows) {
+      row.email = row.email ? '***' : '';
+      row.emails = [];
+      row.primaryEmail = '';
+      row.primaryEmailOptions = [];
+      row.primaryEmailAction = '';
+      row.emailStatus = '';
+    }
   }
 
   const params = (extra: Record<string, string>): string => {
@@ -44,7 +55,7 @@ export async function contactsIndex(cms: CmsClient, env: QualityKeyEnv, views: F
     q,
     flash,
     canCreate: access.canCreate,
-    canUpdate: access.canUpdate,
+    canSetPrimaryEmail: access.canUpdate && access.canRevealPii,
     canDelete: access.canDelete,
     rows: rows.map(row => ({
       ...row,
@@ -93,16 +104,17 @@ export async function bulkDeleteContacts(request: Request, cms: CmsClient): Prom
  * `GET check-duplicate.json?email=&name=` — matches by any of the contact's
  * emails first, then by display name (legacy check_duplicate semantics).
  */
-export async function checkDuplicate(cms: CmsClient, url: URL): Promise<Response> {
+export async function checkDuplicate(cms: CmsClient, url: URL, canRevealPii: boolean): Promise<Response> {
   const email = (url.searchParams.get('email') ?? '').trim().toLowerCase();
   const name = (url.searchParams.get('name') ?? '').trim().toLowerCase();
+  if (email && !canRevealPii) return new Response('Email lookup requires permission to reveal personal data.', { status: 403 });
   if (!email && !name) return Response.json({ duplicates: [] });
 
   const matches = await duplicateContacts(cms, email, name);
   return Response.json({
     duplicates: matches.map((page) => {
       const row = contactRow(page);
-      return { id: row.id, name: row.name, email: row.email, organization: row.organization };
+      return { id: row.id, name: row.name, email: canRevealPii ? row.email : '', organization: row.organization };
     }),
   });
 }
@@ -113,14 +125,14 @@ export async function checkDuplicate(cms: CmsClient, url: URL): Promise<Response
  * `GET search.json?q=` — consumed cross-plugin from the browser (same-origin
  * admin proxy), e.g. by the events plugin's add-from-contacts page.
  */
-export async function searchJson(cms: CmsClient, url: URL): Promise<Response> {
+export async function searchJson(cms: CmsClient, url: URL, canRevealPii: boolean): Promise<Response> {
   const q = (url.searchParams.get('q') ?? '').trim();
   if (!q) return Response.json({ contacts: [] });
   const { pages } = await cms.list('contact', { q, limit: 20 });
   return Response.json({
     contacts: pages.map((page) => {
       const row = contactRow(page);
-      return { id: row.id, name: row.name, email: row.email, organization: row.organization, title: row.title };
+      return { id: row.id, name: row.name, email: canRevealPii ? row.email : '', organization: row.organization, title: row.title };
     }),
   });
 }
