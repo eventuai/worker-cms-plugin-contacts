@@ -32,6 +32,7 @@ import { backfillPass, backfillPreview, organizationsIndex, organizationsSearchJ
 import { contactsAccessForRequest, forbidden } from './permissions';
 import {
   adminView,
+  handleTenantConfig,
   handleTenantEnroll,
   handleTenantRevoke,
   requireTenant,
@@ -60,6 +61,9 @@ export default {
     }
     if (path === '/__plugin/tenants/revoke') {
       return handleTenantRevoke(request, baseEnv);
+    }
+    if (path === '/__plugin/tenants/config') {
+      return handleTenantConfig(request, baseEnv, { tenantVars: MANIFEST.tenantVars });
     }
 
     // Secret-authenticated host calls resolve their tenant; downstream code
