@@ -559,6 +559,22 @@ describe('contact CRUD permissions', () => {
     });
   }
 
+  it('resolves contact and organization taxonomy slugs to their display names', async () => {
+    const response = await plugin.fetch(request('/__plugin/manifest'), env());
+    const { contentTypes } = await response.json() as {
+      contentTypes: { taxonomies: Record<string, string>; taxonomyLists: Record<string, string[]> };
+    };
+    const labels = (type: string) => contentTypes.taxonomyLists[type].map((slug) => {
+      expect(slug).toMatch(/^[a-z]+(-[a-z]+)*$/);
+      return contentTypes.taxonomies[slug];
+    });
+    expect(labels('contact')).toEqual([
+      'Contact Type', 'Industry', 'Interest', 'Food Allergies', 'Email Status',
+      'Phone Status', 'Event', 'Department', 'Role',
+    ]);
+    expect(labels('organization')).toEqual(['Organization Type', 'Industry']);
+  });
+
   it('declares contacts:read/create/update/delete in the manifest', async () => {
     const manifest = await (await plugin.fetch(request('/__plugin/manifest'), env())).json() as { permissions: Array<{ value: string }> };
     expect(manifest.permissions.map((entry) => entry.value)).toEqual([

@@ -219,21 +219,33 @@
     }
    }
   },
+  "taxonomies": {
+   "contact-type": "Contact Type",
+   "industry": "Industry",
+   "interest": "Interest",
+   "food-allergies": "Food Allergies",
+   "email-status": "Email Status",
+   "phone-status": "Phone Status",
+   "event": "Event",
+   "department": "Department",
+   "role": "Role",
+   "organization-type": "Organization Type"
+  },
   "taxonomyLists": {
    "contact": [
-    "Contact Type",
-    "Industry",
-    "Interest",
-    "Food Allergies",
-    "Email Status",
-    "Phone Status",
-    "Event",
-    "Department",
-    "Role"
+    "contact-type",
+    "industry",
+    "interest",
+    "food-allergies",
+    "email-status",
+    "phone-status",
+    "event",
+    "department",
+    "role"
    ],
    "organization": [
-    "Organization Type",
-    "Industry"
+    "organization-type",
+    "industry"
    ]
   }
  }
