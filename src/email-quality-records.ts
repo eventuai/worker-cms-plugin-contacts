@@ -49,9 +49,11 @@ export async function readEmailQuality(cms: Pick<CmsClient, 'request'>, env: Qua
   const keyed = await qualitySlugs(env, wanted);
   const legacy = await Promise.all(wanted.map(legacyQualitySlug));
   const result = new Map<string, CmsPage>();
-  // Two slugs per address keeps each request within the API's 500-slug cap.
-  for (let offset = 0; offset < wanted.length; offset += 200) {
-    const slugs = [...keyed.slice(offset, offset + 200), ...legacy.slice(offset, offset + 200)];
+  // Each keyed/legacy pair costs 141 URL bytes including encoded separators.
+  // Keep the request target below 4 KiB even though the API allows 500 slugs.
+  const batchSize = 25;
+  for (let offset = 0; offset < wanted.length; offset += batchSize) {
+    const slugs = [...keyed.slice(offset, offset + batchSize), ...legacy.slice(offset, offset + batchSize)];
     const params = new URLSearchParams({ page_type: 'email_quality', slugs: slugs.join(','), limit: '500' });
     let pages: CmsPage[];
     try { pages = (await cms.request<{ pages: CmsPage[] }>('GET', `/pages?${params}`)).pages; }

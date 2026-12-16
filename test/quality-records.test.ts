@@ -95,8 +95,12 @@ describe('legacy verifier report compatibility', () => {
     const f = setup(records);
     expect((await readEmailQuality(f.cms, KEY, records.map(record => record.name))).size).toBe(700);
     const calls = vi.mocked(globalThis.fetch).mock.calls;
-    expect(calls).toHaveLength(4);
-    expect(calls.every(([input]) => new URL(String(input)).searchParams.get('slugs')!.split(',').length <= 400)).toBe(true);
+    expect(calls).toHaveLength(28);
+    for (const [input] of calls) {
+      const url = new URL(String(input));
+      expect(new TextEncoder().encode(url.pathname + url.search).length).toBeLessThan(4096);
+      expect(url.searchParams.get('slugs')!.split(',')).toHaveLength(50);
+    }
     expect(f.writes).toEqual([]);
   });
   it('uses normalized exact lookups and requires write permission for report confirmation', async () => {
