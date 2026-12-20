@@ -69,6 +69,8 @@ export async function setEmailStatus(request: Request, cms: CmsClient, env: Qual
   const page = await cms.get(contactId);
   if (page.page_type !== 'contact') return new Response('not found', { status: 404 });
   const email = qualityEmail(form.get('email'));
+  // A submitted mask must not fall through to the contact-wide override.
+  if (!email && String(form.get('email') ?? '').trim()) return new Response('Email unavailable.', { status: 400 });
   if (email) {
     if (!contactEmails(page.lect).includes(email)) return new Response('Email does not belong to this contact.', { status: 400 });
     const existing = (await readEmailQuality(cms, env, [email], false)).get(email);

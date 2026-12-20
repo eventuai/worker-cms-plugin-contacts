@@ -1,5 +1,10 @@
 import { attr, items, localized } from './cms';
 
+// The host uses *** for withheld fields, including partial display masks.
+export function isMaskedEmail(value: unknown): boolean {
+  return typeof value === 'string' && value.includes('***');
+}
+
 export interface ContactEmailOption { email: string; label: string; source: string }
 const key = (value: string): string => value.trim().toLowerCase();
 
@@ -9,7 +14,7 @@ export function contactEmailOptions(lect: Record<string, unknown>): ContactEmail
   const seen = new Set<string>();
   const add = (email: string, source: string, label: string): void => {
     const value = email.trim();
-    if (!value || key(value) === 'undefined' || seen.has(key(value))) return;
+    if (!value || isMaskedEmail(value) || key(value) === 'undefined' || seen.has(key(value))) return;
     seen.add(key(value));
     options.push({ email: value, source, label });
   };
@@ -22,6 +27,8 @@ export function contactEmailOptions(lect: Record<string, unknown>): ContactEmail
 
 /** Ignore stale selections and fall back to personal, work, general, then assistant. */
 export function primaryEdmEmail(lect: Record<string, unknown>): string {
+  // A withheld selection must never silently route mail to a fallback.
+  if (isMaskedEmail(lect.primary_email)) return '';
   const options = contactEmailOptions(lect);
   const selected = key(attr(lect, 'primary_email'));
   return options.find(option => key(option.email) === selected)?.email || options[0]?.email || '';
@@ -32,7 +39,7 @@ export function assistantCcEmails(lect: Record<string, unknown>, recipient = pri
   const seen = new Set([key(recipient)]);
   return items(lect, 'assistant').map(row => attr(row, 'email').trim()).filter(email => {
     const normalized = key(email);
-    if (!normalized || normalized === 'undefined' || seen.has(normalized)) return false;
+    if (!normalized || isMaskedEmail(email) || normalized === 'undefined' || seen.has(normalized)) return false;
     seen.add(normalized);
     return true;
   });

@@ -1,6 +1,7 @@
 import { CmsApiError, type CmsClient, type CmsPage } from './cms';
 
-export const qualityEmail = (value: unknown): string => String(value ?? '').trim().toLowerCase();
+import { isMaskedEmail } from './contact-email';
+export const qualityEmail = (value: unknown): string => isMaskedEmail(value) ? '' : String(value ?? '').trim().toLowerCase();
 export interface QualityInput { email: string; quality?: string; status?: string; result?: string; free?: string; source?: string; contact_id?: string }
 export const QUALITY_STATUSES = ['verified', 'unverified', 'risky', 'invalid', 'pending'] as const;
 export function qualityStatus(record: Record<string, unknown>): string {

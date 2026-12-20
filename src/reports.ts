@@ -62,7 +62,7 @@ export async function contactQualityReport(cms: CmsClient, views: Fetcher, jsonO
 
 /** Direct-method tier per the legacy analyzeContactTier rules. */
 export function contactTier(lect: Record<string, unknown>): 1 | 2 | 3 | 4 | 5 {
-  const has = (value: unknown): boolean => String(value ?? '').trim() !== '';
+  const has = (value: unknown): boolean => Boolean(String(value ?? '').trim()) && !String(value).includes('***');
 
   let hasPhone = items(lect, 'phone').some((entry) => has(entry.phone));
   let hasEmail = items(lect, 'email').some((entry) => has(entry.email));

@@ -1,6 +1,6 @@
 import { readEmailQuality, qualityEmail, qualityStatus, type QualityKeyEnv } from './email-quality-records';
 import { duplicateContacts } from './contact-duplicates';
-import { contactEmailOptions } from './contact-email';
+import { contactEmailOptions, isMaskedEmail } from './contact-email';
 // ============================================================
 // Contacts admin: list + search, bulk delete, duplicate check and
 // the typeahead JSON other plugin admins consume (the legacy HX equivalent).
@@ -108,6 +108,7 @@ export async function checkDuplicate(cms: CmsClient, url: URL, canRevealPii: boo
   const email = (url.searchParams.get('email') ?? '').trim().toLowerCase();
   const name = (url.searchParams.get('name') ?? '').trim().toLowerCase();
   if (email && !canRevealPii) return new Response('Email lookup requires permission to reveal personal data.', { status: 403 });
+  if (isMaskedEmail(email)) return new Response('A masked email cannot be searched.', { status: 400 });
   if (!email && !name) return Response.json({ duplicates: [] });
 
   const matches = await duplicateContacts(cms, email, name);
@@ -149,6 +150,8 @@ export async function setPrimaryEmail(request: Request, cms: CmsClient, id: numb
   const page = await cms.get(id);
   if (page.page_type !== 'contact') return new Response('not found', { status: 404 });
   const selected = String(form.get('primary_email') ?? '').trim();
+  if (isMaskedEmail(selected)) return new Response('A masked email cannot be selected.', { status: 400 });
+  if (isMaskedEmail(page.lect.primary_email)) return new Response('The primary email is hidden.', { status: 403 });
   const option = contactEmailOptions(page.lect).find(option => option.email.toLowerCase() === selected.toLowerCase());
   if (selected && !option) return new Response('Select an email currently belonging to this contact.', { status: 400 });
   await cms.request('PUT', `/pages/${id}`, { body: { lect: { primary_email: option?.email ?? '' } }, actingUserId: parseCmsUser(request.headers.get('x-cms-user')).id });

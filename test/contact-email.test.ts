@@ -1,3 +1,8 @@
+import { contactEmails } from '../src/cms';
+import { setPrimaryEmail } from '../src/contacts';
+import { setEmailStatus } from '../src/email-quality';
+import { qualityEmail } from '../src/email-quality-records';
+import { contactTier } from '../src/reports';
 import { describe, it, expect } from 'vitest';
 import { contactEmailOptions, primaryEdmEmail, assistantCcEmails } from '../src/contact-email';
 
@@ -21,5 +26,29 @@ describe('eDM contact recipient rules', () => {
     expect(primaryEdmEmail(assistants)).toBe('pa@example.com');
     expect(assistantCcEmails(assistants)).toEqual(['second@example.com']);
     expect(primaryEdmEmail({})).toBe('');
+  });
+});
+
+describe('withheld contact addresses', () => {
+  const hidden = {
+    primary_email: '***', email: [{ email: ' *** ' }], position: [{ email: '***', general_email: '***' }],
+    assistant: [{ email: 'p***@e***.test' }], spouse: [{ email: '***' }],
+  };
+  it('excludes masks from recipient, quality, duplicate and report inputs', () => {
+    expect(contactEmailOptions(hidden)).toEqual([]);
+    expect(primaryEdmEmail(hidden)).toBe('');
+    expect(assistantCcEmails(hidden)).toEqual([]);
+    expect(contactEmails(hidden)).toEqual([]);
+    expect(qualityEmail('p***@e***.test')).toBe('');
+    expect(contactTier(hidden)).toBe(5);
+    expect(primaryEdmEmail({ ...lect, primary_email: '***' })).toBe('');
+    expect(contactEmails({ ...hidden, email: [{ email: 'usable@example.com' }] })).toEqual(['usable@example.com']);
+  });
+  it('rejects a masked choice, clearing a hidden primary, and a masked status without writing', async () => {
+    const cms = { get: async () => ({ page_type: 'contact', lect: hidden }) } as never;
+    const post = (fields: Record<string,string>) => new Request('https://fixture.invalid', { method: 'POST', body: new URLSearchParams(fields) });
+    expect((await setPrimaryEmail(post({ primary_email: '***' }), cms, 711)).status).toBe(400);
+    expect((await setPrimaryEmail(post({ primary_email: '' }), cms, 711)).status).toBe(403);
+    expect((await setEmailStatus(post({ contact_id: '711', status: 'verified', email: '***' }), cms, {})).status).toBe(400);
   });
 });

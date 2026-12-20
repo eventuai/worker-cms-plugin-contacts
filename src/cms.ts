@@ -1,4 +1,4 @@
-import { primaryEdmEmail, contactEmailOptions } from './contact-email';
+import { primaryEdmEmail, contactEmailOptions, isMaskedEmail } from './contact-email';
 // ============================================================
 // Contacts Suite CMS bridge.
 //
@@ -76,18 +76,18 @@ export function contactEmails(lect: Record<string, unknown>): string[] {
   const found = new Set<string>();
   for (const entry of items(lect, 'email')) {
     const email = String(entry.email ?? '').trim().toLowerCase();
-    if (email) found.add(email);
+    if (email && !isMaskedEmail(email)) found.add(email);
   }
   for (const position of items(lect, 'position')) {
     for (const key of ['email', 'general_email']) {
       const email = String(position[key] ?? '').trim().toLowerCase();
-      if (email) found.add(email);
+      if (email && !isMaskedEmail(email)) found.add(email);
     }
   }
   for (const key of ['assistant', 'spouse']) {
     for (const entry of items(lect, key)) {
       const email = String(entry.email ?? '').trim().toLowerCase();
-      if (email && email !== 'undefined') found.add(email);
+      if (email && !isMaskedEmail(email) && email !== 'undefined') found.add(email);
     }
   }
   return [...found];
@@ -150,7 +150,7 @@ export function contactRow(page: CmsPage, language = 'en'): ContactRow {
     organization: localized(firstPosition, 'organization_name', language),
     title: localized(firstPosition, 'title', language),
     email: primaryEdmEmail(lect),
-    primaryEmail: attr(lect, 'primary_email'),
+    primaryEmail: isMaskedEmail(lect.primary_email) ? '' : attr(lect, 'primary_email'),
     primaryEmailOptions: contactEmailOptions(lect).map(option => ({ ...option, selected: option.email.toLowerCase() === attr(lect, 'primary_email').trim().toLowerCase() })),
     primaryEmailAction: `/admin/plugins/contacts/contacts/${page.id}/primary-email`,
     emails,
