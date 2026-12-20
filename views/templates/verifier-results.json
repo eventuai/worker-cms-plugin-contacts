@@ -1,0 +1,4 @@
+{
+  "sections": { "main": { "type": "verifier-results" } },
+  "order": ["main"]
+}

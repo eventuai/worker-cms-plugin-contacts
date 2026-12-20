@@ -2,7 +2,7 @@ import { adminView } from '@lionrockjs/worker-cms-plugin';
 import { type CmsClient, type CmsPage } from './cms';
 import { isLegacyQualityRecord, qualityEmail, qualitySlug, qualityStatus, readEmailQuality, QUALITY_RECORD_NAME, type QualityInput, type QualityKeyEnv } from './email-quality-records';
 export class QualityImportError extends Error {}
-function csvRows(text: string): string[][] {
+export function csvRows(text: string): string[][] {
   const rows: string[][] = []; let row: string[] = []; let value = ''; let quoted = false;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];

@@ -39,9 +39,13 @@
             <h2 class="mb-3 text-lg font-semibold text-gray-900">{% if cards.size == 1 %}Business card{% else %}Business cards{% endif %}</h2>
             <div class="space-y-3">
               {% for card in cards %}
-                <a class="block" href="{{ card }}" target="_blank" rel="noopener noreferrer">
-                  <img class="w-full rounded-lg" src="{{ card }}" alt="Scanned business card{% if cards.size > 1 %} {{ forloop.index }}{% endif %}" loading="lazy" referrerpolicy="no-referrer">
+                {% if card.isDocument %}
+                <a class="block break-words text-sm text-indigo-600 hover:underline" href="{{ card.href }}" target="_blank" rel="noopener noreferrer">{{ card.name }}</a>
+                {% else %}
+                <a class="block" href="{{ card.href }}" target="_blank" rel="noopener noreferrer">
+                  <img class="w-full rounded-lg" src="{{ card.href }}" alt="Scanned business card{% if cards.size > 1 %} {{ forloop.index }}{% endif %}" loading="lazy" referrerpolicy="no-referrer">
                 </a>
+                {% endif %}
               {% endfor %}
             </div>
           </section>
@@ -59,9 +63,15 @@
                   {% for field in row %}
                     <div class="min-w-0">
                       <dt class="text-sm font-medium text-gray-600">{{ field.label }}</dt>
-                      {% for value in field.values %}
-                        <dd class="mt-1 whitespace-pre-wrap break-words text-sm text-gray-900">{% if field.isDate %}{{ value | l10n_date: dateOptions }}{% elsif field.isDateTime %}{{ value | l10n_date }}{% else %}{{ value }}{% endif %}</dd>
+                      {% if field.links.size > 0 %}
+                      {% for link in field.links %}
+                        <dd class="mt-1 break-words text-sm text-gray-900">{% if link.href != blank %}<a class="text-indigo-600 hover:underline" href="{{ link.href }}" target="_blank" rel="noopener noreferrer">{{ link.name }}</a>{% else %}{{ link.name }}{% endif %}</dd>
                       {% endfor %}
+                      {% else %}
+                      {% for value in field.values %}
+                        <dd class="mt-1 whitespace-pre-wrap break-words text-sm text-gray-900">{% if field.isDate %}{{ value | l10n_date: dateOptions }}{% elsif field.isDateTime %}{{ value | l10n_date }}{% else %}{{ value }}{% endif %}{% for badge in field.badges %} <span class="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700">{{ badge }}</span>{% endfor %}{% if field.whatsApp != blank %} <a class="text-indigo-600 hover:underline" href="{{ field.whatsApp }}" target="_blank" rel="noopener noreferrer">WhatsApp</a>{% endif %}</dd>
+                      {% endfor %}
+                      {% endif %}
                     </div>
                   {% endfor %}
                 </dl>

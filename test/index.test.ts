@@ -63,7 +63,34 @@ interface FakePage {
   lect: Record<string, unknown>;
 }
 
-/** Fake Plugin API: GET /pages list (with naive q over JSON), GET/PUT /pages/:id, POST/DELETE /pages/batch. */
+const SEALED = ['primary_email', 'email[*].email', 'position[*].email', 'spouse[*].email', 'assistant[*].email'];
+
+/** Text stored at a search path such as `position[*].title`; the whole record when the path is empty. */
+function textAt(page: FakePage, path: string, sealed: boolean): string {
+  if (SEALED.includes(path) && !sealed) return '';
+  if (!path) return `${page.name} ${JSON.stringify(page.lect, (key, value) => !sealed && (key === 'email' || key === 'primary_email') && typeof value === 'string' ? '' : value)}`;
+  const [item, field] = path.split('[*].');
+  return JSON.stringify(field ? (page.lect[item] as Array<Record<string, unknown>> ?? []).map(row => row[field] ?? '') : page.lect[item] ?? '');
+}
+
+/** Like the host: GET /pages cannot see inside sealed fields, POST /pages/search can. */
+function searchPages(pages: FakePage[], body: { page_type: string; criteria: Array<{ term?: string; path?: string; tags?: string[] }>; operator?: string; sort?: string; order?: string; limit: number; page: number; sealed?: boolean }) {
+  const sealed = body.sealed !== false;
+  const matches = (page: FakePage) => {
+    const results = body.criteria.map(({ term = '', path = '', tags = [] }) => textAt(page, path, sealed).toLowerCase().includes(term.toLowerCase())
+      && tags.every(tag => page.tags?.some(({ id }) => String(id) === tag)));
+    return !results.length || (body.operator === 'OR' ? results.some(Boolean) : results.every(Boolean));
+  };
+  const matched = pages.filter(page => page.page_type === body.page_type && matches(page));
+  if (body.sort === 'name' || body.sort?.includes('[*]')) {
+    const value = (page: FakePage) => body.sort === 'name' ? page.name : textAt(page, body.sort!, sealed);
+    matched.sort((a, b) => value(a).localeCompare(value(b)) * (body.order === 'DESC' ? -1 : 1));
+  }
+  const offset = (body.page - 1) * body.limit;
+  return { pages: matched.slice(offset, offset + body.limit), total: matched.length, sealed };
+}
+
+/** Fake Plugin API: GET /pages list (with naive q over unsealed JSON), POST /pages/search, GET/PUT /pages/:id, POST/DELETE /pages/batch. */
 function fakeCms(pages: FakePage[], options: { persist?: boolean } = {}) {
   const puts: Array<{ id: number; body: Record<string, unknown> }> = [];
   const patches: Array<Array<{ id: number; lect: Record<string, unknown> }>> = [];
@@ -79,8 +106,17 @@ function fakeCms(pages: FakePage[], options: { persist?: boolean } = {}) {
       const ids = url.searchParams.get('ids')?.split(',').map(Number);
       const matched = pages.filter((page) => page.page_type === type
         && (!ids || ids.includes(page.id))
-        && (!q || `${page.name} ${JSON.stringify(page.lect)}`.toLowerCase().includes(q)));
+        && (!q || textAt(page, '', false).toLowerCase().includes(q)));
       return Response.json({ pages: matched.slice(offset, offset + limit), total: matched.length });
+    }
+    if (url.pathname === '/__cms/pages/search') return Response.json(searchPages(pages, JSON.parse(String(init?.body))));
+    if (url.pathname === '/__cms/content-meta') {
+      const wanted = url.searchParams.get('tags')?.split(',') ?? [];
+      const tags = new Map(pages.flatMap(page => page.tags ?? []).filter(tag => wanted.includes(tag.taxonomy_slug)).map(tag => [tag.id, tag]));
+      return Response.json({
+        taxonomies: [...new Map([...tags.values()].map(tag => [tag.taxonomy_slug, { name: tag.taxonomy, slug: tag.taxonomy_slug }])).values()],
+        tags: [...tags.values()].map(({ id, name, taxonomy_slug }) => ({ id, name, taxonomy_slug })),
+      });
     }
     if (url.pathname === '/__cms/pages/batch' && init?.method === 'DELETE') {
       const body = JSON.parse(String(init.body)) as { ids: number[] };
@@ -185,6 +221,63 @@ describe('contacts admin', () => {
     expect(html).not.toContain('Grace Hopper');
   });
 
+  it('filters by tag and field, sorts by name or company, and keeps both while paging and saving', async () => {
+    const tag = { id: 7, name: 'VIP', taxonomy: 'Contact Type', taxonomy_slug: 'contact-type' };
+    const people = Array.from({ length: 201 }, (_, i) => ({ ...contact(1000 + i, `Person ${1000 + i}`, { position: [{ title: 'Director' }] }), tags: [tag] }));
+    fakeCms([{ ...ADA, tags: [tag] }, GRACE, contact(16, 'Director Smith', {}), ...people]);
+    const list = async (query: string) => renderedText(await plugin.fetch(request(`/__plugin/admin/contacts?${query}`), env()));
+
+    const directors = await list('q=director&field=work&tag=7&sort=company&order=desc');
+    expect(directors).toContain('202 contacts');
+    expect(directors).not.toContain('Director Smith');
+    expect(directors).toContain('href="/admin/plugins/contacts/contacts?q=director&amp;field=work&amp;tag=7&amp;sort=company&amp;order=desc&amp;offset=200"');
+    expect(directors).toContain('href="/admin/plugins/contacts/contacts?q=director&amp;field=work&amp;tag=7&amp;sort=company&amp;order=asc"');
+    expect(directors).toContain('href="/admin/plugins/contacts/contacts/11?q=director&amp;field=work&amp;tag=7&amp;sort=company&amp;order=desc"');
+    expect(directors).toContain('<optgroup label="Contact Type"><option value="7" selected>VIP</option></optgroup>');
+    expect(directors).toContain('<input type="hidden" name="tag" value="7">');
+
+    const byName = await list('sort=name&order=asc');
+    expect(byName.indexOf('Ada Lovelace')).toBeLessThan(byName.indexOf('Director Smith'));
+    expect(byName.indexOf('Director Smith')).toBeLessThan(byName.indexOf('Grace Hopper'));
+    expect(await list('sort=secret&field=nope&tag=x')).toContain('href="/admin/plugins/contacts/contacts?offset=200"');
+
+    const form = new URLSearchParams({ q: 'director', field: 'work', tag: '7', sort: 'company', order: 'desc' });
+    for (const [path, body] of [['bulk-delete', { ids: '11' }], ['11/primary-email', { primary_email: '' }]] as const) {
+      const response = await plugin.fetch(request(`/__plugin/admin/contacts/${path}`, { method: 'POST', body: new URLSearchParams([...form, ...Object.entries(body)]), headers: { 'x-cms-user': '{"role":"admin","pii_reveal":true}' } }), env());
+      expect(response.headers.get('location')).toContain('q=director&field=work&tag=7&sort=company&order=desc');
+    }
+  });
+
+  it('shows a company that is filled in only in another language', async () => {
+    const blank = { mis: '', 'zh-hant': '香港公司' };
+    fakeCms([contact(18, '陳大文', { full_name: { mis: '', 'zh-hant': '陳大文' }, position: [{ organization_name: blank }] })]);
+    for (const path of ['contacts', 'reports']) {
+      expect(await renderedText(await plugin.fetch(request(`/__plugin/admin/${path}`), env()))).toContain('香港公司');
+    }
+  });
+
+  it('finds contacts by a sealed email only for people who may see it', async () => {
+    const { fetcher } = fakeCms([ADA, GRACE]);
+    const hidden = { 'x-cms-user': JSON.stringify({ role: 'staff', permissions: ['contacts:read'], pii_reveal: false }) };
+    for (const path of ['contacts?q=ada@personal', 'contacts?q=ada@personal&field=contact', 'contacts/search.json?q=ada@personal']) {
+      expect(await (await plugin.fetch(request(`/__plugin/admin/${path}`), env())).text()).toContain('Lovelace');
+      expect(await (await plugin.fetch(request(`/__plugin/admin/${path}`, { headers: hidden }), env())).text()).not.toContain('Lovelace');
+    }
+    expect(await (await plugin.fetch(request('/__plugin/admin/email-quality?q=ada@personal'), env())).text()).toContain('Lovelace');
+
+    // A CMS that does not know the option would search the sealed fields anyway.
+    const current = fetcher.getMockImplementation()!;
+    fetcher.mockImplementation(async (input, init) => {
+      const response = await current(input, init);
+      if (!String(input).endsWith('/pages/search')) return response;
+      const { sealed: _sealed, ...body } = await response.json() as { sealed: boolean };
+      return Response.json(body);
+    });
+    const old = await renderedText(await plugin.fetch(request('/__plugin/admin/contacts?q=ada', { headers: hidden }), env()));
+    expect(old).not.toContain('Lovelace');
+    expect(old).toContain('Update the CMS');
+  });
+
   it('renders populated contact fields, tags, event history and both business card scans', async () => {
     fakeCms([GRACE, {
       ...ADA,
@@ -224,6 +317,57 @@ describe('contacts admin', () => {
     expect(html).not.toContain('>Home addresses<');
     expect(html).not.toContain('<form');
     expect(html).not.toContain('Grace Hopper');
+  });
+
+  it('marks verified and eDM addresses and links phones, websites and guest records', async () => {
+    const page = contact(17, 'Linked', {
+      email: [{ email: 'good@example.com' }, { email: 'new@example.com' }],
+      primary_email: 'good@example.com',
+      phone: [{ phone: '+852 9876-5432' }, { phone: 'ext 12' }],
+      spouse: [{ mobile: '+1 (555) 010-0000' }],
+      assistant: [{ mobile: '+44 20 7946 0000', work_phone: '+44 20 7946 1111' }],
+      position: [{ title: 'Director', website: 'example.com/team' }],
+      social_media: [{ type: 'linkedin', url: 'https://linkedin.com/in/x' }, { type: 'wechat', url: 'javascript:alert(1)' }, { type: 'other', url: '@handle' }],
+      event_history: [{ event_name: 'Gala', _guest: '40/41' }, { event_name: 'Old gala', _guest: '../../x' }],
+    });
+    const record = { id: 90, page_type: 'email_quality', name: 'Email quality record', lect: { email: 'good@example.com', status: 'verified' } };
+    fakeCms([page, record]);
+    const html = await renderedText(await plugin.fetch(request('/__plugin/admin/contacts/17'), env()));
+    const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    expect(text).toContain('good@example.com eDM verified');
+    expect(text).not.toContain('new@example.com eDM');
+    for (const number of ['85298765432', '15550100000', '442079460000']) expect(html).toContain(`href="https://wa.me/${number}"`);
+    expect(html.match(/wa\.me/g)).toHaveLength(3);
+    expect(html).toContain('href="https://example.com/team"');
+    expect(html).toContain('href="https://linkedin.com/in/x"');
+    expect(html).not.toMatch(/href="[^"]*(?:javascript|handle)/);
+    expect(html).toContain('href="/admin/plugins/events/rsvp/40/guests/41"');
+    expect(html.match(/plugins\/events/g)).toHaveLength(1);
+
+    const hidden = await renderedText(await plugin.fetch(request('/__plugin/admin/contacts/17', {
+      headers: { 'x-cms-user': JSON.stringify({ role: 'staff', permissions: ['contacts:read'], pii_reveal: false }) },
+    }), env()));
+    expect(hidden).not.toContain('verified');
+    expect(hidden).not.toContain('>eDM<');
+    const noKey = await plugin.fetch(request('/__plugin/admin/contacts/17'), env({ EMAIL_QUALITY_KEY: undefined }));
+    expect(await renderedText(noKey)).toContain('good@example.com');
+  });
+
+  it('links remark files and document cards, and hides them without PII access', async () => {
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const files = contact(13, 'Files', { attachment: `/media/cms/2025/1/2/${id}-card.pdf`, remark_file: `/media/cms/2025/1/2/${id}-meeting-notes.docx` });
+    fakeCms([files]);
+    const html = await renderedText(await plugin.fetch(request('/__plugin/admin/contacts/13'), env()));
+    expect(html).toContain(`href="/media/cms/2025/1/2/${id}-meeting-notes.docx"`);
+    expect(html).toContain('>meeting-notes.docx</a>');
+    expect(html).toContain('>card.pdf</a>');
+    expect(html).not.toContain('<img');
+
+    const hidden = await renderedText(await plugin.fetch(request('/__plugin/admin/contacts/13', {
+      headers: { 'x-cms-user': JSON.stringify({ role: 'staff', permissions: ['contacts:read'], pii_reveal: false }) },
+    }), env()));
+    expect(hidden).toContain('Remark file');
+    expect(hidden).not.toContain(id);
   });
 
   it('serves sparse profiles to read-only users and excludes invalid card URLs', async () => {
@@ -272,6 +416,60 @@ describe('contacts admin', () => {
     const byName = await plugin.fetch(request('/__plugin/admin/contacts/check-duplicate.json?name=grace%20hopper'), env());
     const nameResult = await byName.json() as { duplicates: Array<{ id: number }> };
     expect(nameResult.duplicates.map((entry) => entry.id)).toEqual([12]);
+  });
+
+  it('detects duplicates by phone in any format and leaves out the contact being edited', async () => {
+    const copy = contact(14, 'A. Lovelace', { position: [{ direct_phone: '9876-5432' }] });
+    const near = contact(15, 'Someone else', { phone: [{ phone: '+852 1111 5432' }] });
+    fakeCms([ADA, GRACE, copy, near]);
+    const check = async (query: string, headers?: Record<string, string>) => {
+      const response = await plugin.fetch(request(`/__plugin/admin/contacts/check-duplicate.json?${query}`, { headers }), env());
+      return (await response.json() as { duplicates: Array<{ id: number; phone: string }> }).duplicates;
+    };
+    expect((await check('phone=%2B852%209876%205432')).map(({ id }) => id)).toEqual([11, 14]);
+    expect((await check('phone=98765432&exclude=11')).map(({ id }) => id)).toEqual([14]);
+    expect(await check('phone=5432')).toEqual([]);
+    expect(await check('email=ada@example.com&exclude=11')).toEqual([]);
+    const [masked] = await check('phone=98765432', { 'x-cms-user': JSON.stringify({ role: 'staff', permissions: ['contacts:read'], pii_reveal: false }) });
+    expect(masked).toMatchObject({ id: 11, phone: '' });
+  });
+
+  it('returns at most nine duplicates', async () => {
+    fakeCms(Array.from({ length: 12 }, (_, i) => contact(100 + i, 'Same Name')));
+    const response = await plugin.fetch(request('/__plugin/admin/contacts/check-duplicate.json?name=same%20name'), env());
+    expect((await response.json() as { duplicates: unknown[] }).duplicates).toHaveLength(9);
+  });
+
+  it('declares the duplicate warning script for the contact editor', async () => {
+    const manifest = await (await plugin.fetch(request('/__plugin/manifest'), env())).json() as { assets: Array<{ path: string; editorTypes?: string[] }> };
+    expect(manifest.assets).toContainEqual(expect.objectContaining({ path: '/assets/contact-duplicates.js', editorTypes: ['contact'] }));
+    expect((await plugin.fetch(request('/assets/contact-duplicates.js'), env())).status).toBe(200);
+  });
+
+  it('declares the form script for the contact editor', async () => {
+    const manifest = await (await plugin.fetch(request('/__plugin/manifest'), env())).json() as { assets: Array<{ path: string; editorTypes?: string[] }> };
+    expect(manifest.assets).toContainEqual(expect.objectContaining({ path: '/assets/contact-form.js', editorTypes: ['contact'] }));
+    expect((await plugin.fetch(request('/assets/contact-form.js'), env())).status).toBe(200);
+  });
+
+  it('suggests company, client and source values already in use', async () => {
+    const { fetcher } = fakeCms([
+      contact(21, 'A', { source: 'Website', position: [{ organization_name: { mis: 'Acme Ltd' }, client: { mis: 'Zed' } }, { organization_name: { mis: 'acme ltd ' } }] }),
+      contact(22, 'B', { source: ' Referral', position: [{ organization_name: { mis: 'Other' }, client: { mis: 'Acme client' } }] }),
+      contact(23, 'C', { source: 'Website' }),
+      { id: 31, page_type: 'organization', name: 'Acme Holdings', lect: { name: { mis: 'Acme Holdings' } } },
+    ]);
+    const suggest = async (query: string) => {
+      const response = await plugin.fetch(request(`/__plugin/admin/contacts/suggest.json?${query}`), env());
+      return { status: response.status, values: response.ok ? (await response.json() as { values: string[] }).values : [] };
+    };
+    expect((await suggest('field=organization_name&q=acme')).values).toEqual(['Acme Holdings', 'Acme Ltd']);
+    expect((await suggest('field=client&q=acme')).values).toEqual(['Acme client']);
+    expect((await suggest('field=source')).values).toEqual(['Referral', 'Website']);
+    expect((await suggest('field=email&q=ada')).status).toBe(400);
+    const calls = fetcher.mock.calls.length;
+    expect((await suggest('field=organization_name&q=a')).values).toEqual([]);
+    expect(fetcher.mock.calls.length).toBe(calls);
   });
 
   it('serves the typeahead JSON', async () => {
@@ -541,6 +739,58 @@ describe('reports', () => {
     expect(html).toContain('Ada Lovelace');
     expect(html).toContain('Grace Hopper');
     expect(html).toContain('4 contacts');
+  });
+
+  it('reads large contact lists several pages at a time, counting each contact once', async () => {
+    const { fetcher } = fakeCms(Array.from({ length: 4100 }, (_, i) => contact(5000 + i, `Person ${i}`)));
+    const current = fetcher.getMockImplementation()!;
+    let open = 0, most = 0;
+    fetcher.mockImplementation(async (input, init) => {
+      most = Math.max(most, ++open);
+      await new Promise(resolve => setTimeout(resolve));
+      open -= 1;
+      return current(input, init);
+    });
+    const html = await renderedText(await plugin.fetch(request('/__plugin/admin/reports'), env()));
+    expect(html).toContain('4100 contacts');
+    expect(fetcher).toHaveBeenCalledTimes(9);
+    expect(most).toBe(6);
+  });
+
+  it('lists shared emails and phones, top companies and industries, and contact types of hard-to-reach contacts', async () => {
+    const industry = { id: 5, name: 'Finance', taxonomy: 'Industry', taxonomy_slug: 'industry' };
+    const type = { id: 6, name: 'Client', taxonomy: 'Contact Type', taxonomy_slug: 'contact-type' };
+    fakeCms([
+      { ...contact(41, 'One', { email: [{ email: 'Shared@example.com' }, { email: 'shared@example.com' }], phone: [{ phone: '+852 9876 5432' }], position: [{ organization_name: 'Acme Ltd.', general_email: 'office@example.com' }] }), tags: [industry] },
+      { ...contact(42, 'Two', { spouse: [{ email: 'shared@example.com' }], assistant: [{ mobile: '852-98765432' }], position: [{ organization_name: 'ACME Ltd', general_email: 'office@example.com' }] }), tags: [industry] },
+      contact(43, 'Twice', { email: [{ email: 'twice@example.com' }], position: [{ email: 'twice@example.com' }] }),
+      { ...contact(44, 'Four A', { position: [{ organization_name: 'Other', general_phone: '2222 3333' }] }), tags: [type] },
+      contact(45, 'Four B', { position: [{ general_phone: '2222 3333' }] }),
+      contact(46, 'Five', {}),
+    ]);
+    const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    const html = await renderedText(await plugin.fetch(request('/__plugin/admin/reports'), env()));
+    expect(text(html)).toContain('shared@example.com 2 contacts One Two');
+    expect(text(html)).toContain('85298765432 2 contacts One Two');
+    expect(html).not.toContain('twice@example.com');
+    expect(html).not.toContain('office@example.com');
+    expect(html).not.toContain('22223333');
+    expect(html).toContain('href="/admin/plugins/contacts/contacts/41"');
+    expect(html).toContain('href="/admin/plugins/contacts/contacts?q=Acme+Ltd.&amp;field=work"');
+    expect(text(html)).toContain('Acme Ltd. 2 Other 1');
+    expect(html).toContain('href="/admin/plugins/contacts/contacts?tag=5"');
+    expect(text(html)).toContain('Finance 2');
+    expect(text(html)).toContain('Client 1 (50%) No contact type 1 (50%)');
+    expect(text(html)).toContain('High 2 (33%)');
+    expect(text(html)).toContain('Medium 1 (17%)');
+    expect(text(html)).toContain('Low 3 (50%)');
+
+    const hidden = await renderedText(await plugin.fetch(request('/__plugin/admin/reports', {
+      headers: { 'x-cms-user': JSON.stringify({ role: 'staff', permissions: ['contacts:read'], pii_reveal: false }) },
+    }), env()));
+    expect(hidden).toContain('Acme Ltd.');
+    expect(hidden).not.toContain('shared@example.com');
+    expect(hidden).not.toContain('85298765432');
   });
 });
 

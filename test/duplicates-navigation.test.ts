@@ -18,31 +18,31 @@ describe('complete contact duplicate matching', () => {
   });
   it('finds exact normalized matches past 50 and 500 candidates while excluding substring matches', async () => {
     const pages = Array.from({ length: 502 }, (_, i) => person(i + 1, { email: [{ email: i < 500 ? `prefix-target@example.com` : ' TARGET@example.com ' }] }));
-    const queries: URL[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input)); queries.push(url);
-      const offset = Number(url.searchParams.get('offset') || '0'); const limit = Number(url.searchParams.get('limit'));
+    const queries: Array<{ page_type: string; page: number; limit: number }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const query = JSON.parse(String(init?.body)) as typeof queries[number]; queries.push(query);
+      const { limit } = query; const offset = (query.page - 1) * limit;
       return Response.json({ pages: pages.slice(offset, offset + limit), total: pages.length });
     }));
     const cms = new CmsClient({ CMS_URL: 'https://cms.test', PLUGIN_SECRET: 'secret' });
     const response = await checkDuplicate(cms, new URL('https://contacts.test/check-duplicate.json?email=%20TARGET@EXAMPLE.COM%20'), true);
     expect((await response.json() as { duplicates: Array<{ id: number }> }).duplicates.map(p => p.id)).toEqual([501, 502]);
-    expect(queries.map(url => url.searchParams.get('offset') || '0')).toEqual(['0', '500']);
-    expect(queries.every(url => url.searchParams.get('page_type') === 'contact')).toBe(true);
+    expect(queries.map(query => query.page)).toEqual([1, 2]);
+    expect(queries.every(query => query.page_type === 'contact')).toBe(true);
   });
   it('includes assistant/spouse identities, deduplicates results and preserves exact name matching', async () => {
     const pages = [person(1, { assistant: [{ email: 'shared@example.com' }] }), person(2, { spouse: [{ email: 'shared@example.com' }] }), person(3, { full_name: { en: 'Ada' } })];
-    const cms = { list: vi.fn(async () => ({ pages, total: 3 })) } as unknown as CmsClient;
+    const cms = { request: vi.fn(async () => ({ pages, total: 3 })) } as unknown as CmsClient;
     expect((await duplicateContacts(cms, 'shared@example.com', 'ada')).map(page => page.id)).toEqual([1, 2, 3]);
     expect((await duplicateContacts(cms, '', 'ad')).length).toBe(0);
   });
   it('stops on an empty page even if a concurrent count is stale', async () => {
-    const list = vi.fn(async () => ({ pages: [], total: 1000 }));
-    expect(await duplicateContacts({ list } as unknown as CmsClient, 'none@example.com', '')).toEqual([]); expect(list).toHaveBeenCalledTimes(1);
+    const search = vi.fn(async () => ({ pages: [], total: 1000 }));
+    expect(await duplicateContacts({ request: search } as unknown as CmsClient, 'none@example.com', '')).toEqual([]); expect(search).toHaveBeenCalledTimes(1);
   });
 });
 it('links simple contact search to contact-scoped host advanced search, preserving the term', async () => {
-  const cms = { list: vi.fn(async () => ({ pages: [], total: 0 })) } as unknown as CmsClient;
+  const cms = { request: vi.fn(async () => ({ pages: [], total: 0, taxonomies: [] })) } as unknown as CmsClient;
   const views = { async fetch() { return new Response('{}'); } } as unknown as Fetcher;
   const response = await contactsIndex(cms, { EMAIL_QUALITY_KEY: 'test-quality-key' }, views, new URL('https://contacts.test/contacts?q=Ada%20%26%20Co'), { canRead: true, canRevealPii: true, canCreate: false, canUpdate: false, canDelete: false }, true);
   const { data: props } = await response.json() as { data: { advancedSearchHref: string } };

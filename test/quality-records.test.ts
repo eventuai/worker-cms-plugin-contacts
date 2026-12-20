@@ -25,7 +25,13 @@ function setup(pages: CmsPage[] = []) {
       return Response.json({ pages: matched.slice(offset, offset + limit), total: matched.length });
     }
     if (method === 'GET') { const found = pages.find(p => `/__cms/pages/${p.id}` === url.pathname); return found ? Response.json({ page: found }) : new Response('not found', { status: 404 }); }
-    const body = JSON.parse(String(init?.body)); writes.push({ path: url.pathname, method, body });
+    const body = JSON.parse(String(init?.body));
+    if (url.pathname === '/__cms/pages/search') {
+      const term = body.criteria[0]?.term ?? '';
+      const matched = pages.filter(p => p.page_type === body.page_type && JSON.stringify(p).includes(term));
+      return Response.json({ pages: matched.slice((body.page - 1) * body.limit, body.page * body.limit), total: matched.length, sealed: body.sealed });
+    }
+    writes.push({ path: url.pathname, method, body });
     if (method === 'POST' && url.pathname === '/__cms/pages') { const created = { ...page(1000 + pages.length, body.page_type, body.name, body.lect, body.slug) }; pages.push(created); return Response.json({ page: created }); }
     const found = pages.find(p => `/__cms/pages/${p.id}` === url.pathname)!; found.lect = { ...found.lect, ...body.lect }; if (body.name) found.name = body.name; if (body.slug) found.slug = body.slug; return Response.json({ page: found });
   }));

@@ -18,13 +18,22 @@
 
 <form method="get" action="{{ searchAction }}" class="flex flex-wrap items-center gap-1.5 mb-4">
   <input class="block px-3 py-2 border border-gray-300 rounded-lg text-sm flex-1" type="search" name="q" value="{{ q }}" placeholder="Search name, email, organization, phone…">
+  <select class="block px-3 py-2 border border-gray-300 rounded-lg text-sm" name="field" aria-label="Search in">
+    <option value="">All fields</option>
+    {% for field in fields %}<option value="{{ field.value }}"{% if field.selected %} selected{% endif %}>{{ field.label }}</option>{% endfor %}
+  </select>
+  {% if tagGroups.size > 0 %}<select class="block px-3 py-2 border border-gray-300 rounded-lg text-sm" name="tag" aria-label="Tag">
+    <option value="">All tags</option>
+    {% for group in tagGroups %}<optgroup label="{{ group.label }}">{% for tag in group.tags %}<option value="{{ tag.id }}"{% if tag.selected %} selected{% endif %}>{{ tag.name }}</option>{% endfor %}</optgroup>{% endfor %}
+  </select>{% endif %}
+  {% if sort %}<input type="hidden" name="sort" value="{{ sort.key }}"><input type="hidden" name="order" value="{{ sort.order }}">{% endif %}
   <button class="inline-block px-4 py-2 rounded-lg text-sm font-semibold border border-transparent bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer" type="submit">Search</button>
-  {% if q != blank %}<a class="inline-block px-4 py-2 rounded-lg text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50" href="{{ searchAction }}">Clear</a>{% endif %}
+  {% if isFiltered %}<a class="inline-block px-4 py-2 rounded-lg text-sm font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50" href="{{ searchAction }}">Clear</a>{% endif %}
 </form>
 
 {% if canDelete and count > 0 %}
 <form id="contacts-bulk-form" method="post" action="{{ bulkDeleteAction }}" data-confirm="Delete the selected contacts?" class="flex flex-wrap items-center justify-between gap-4 mb-4 bg-white rounded-xl shadow-sm border border-gray-200 p-3">
-  {% if q != blank %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+  {% for filter in filters %}<input type="hidden" name="{{ filter.name }}" value="{{ filter.value }}">{% endfor %}
   <div class="text-sm text-gray-500"><span data-bulk-count>0</span> selected</div>
   <button type="submit" data-bulk-submit class="inline-block px-4 py-2 rounded-lg text-sm font-semibold border border-transparent bg-red-600 text-white hover:bg-red-700 cursor-pointer">Delete selected</button>
 </form>
@@ -37,8 +46,8 @@
         {% if canDelete %}<th class="w-12 px-6 py-3">
           {% if count > 0 %}<input type="checkbox" data-bulk-select-all hidden title="Select all listed contacts" aria-label="Select all listed contacts" class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">{% endif %}
         </th>{% endif %}
-        <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Name</th>
-        <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Organization</th>
+        <th aria-sort="{{ sortName.direction }}" class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider"><a class="hover:text-indigo-700" href="{{ sortName.href }}">Name {{ sortName.arrow }}</a></th>
+        <th aria-sort="{{ sortCompany.direction }}" class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider"><a class="hover:text-indigo-700" href="{{ sortCompany.href }}">Organization {{ sortCompany.arrow }}</a></th>
         <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Email</th>
         <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Phone</th>
         <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Region</th>
@@ -53,7 +62,7 @@
         <td class="px-6 py-3 text-sm text-gray-700"><span data-private-field="email">{{ row.email }}</span>{% if row.email != blank %} <span class="inline-block px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-700">eDM</span>{% endif %}
           {% if canSetPrimaryEmail %}
           <form method="post" action="{{ row.primaryEmailAction }}" class="mt-2 flex flex-wrap items-center gap-2">
-            {% if q != blank %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+            {% for filter in filters %}<input type="hidden" name="{{ filter.name }}" value="{{ filter.value }}">{% endfor %}
             <label class="text-xs text-gray-500" for="primary-email-{{ row.id }}">Primary email for eDM</label>
             <select id="primary-email-{{ row.id }}" name="primary_email" class="block px-3 py-2 border border-gray-300 rounded-lg text-sm">
               <option value="">Automatic</option>
@@ -66,7 +75,7 @@
         <td class="px-6 py-3 text-sm text-gray-700">{{ row.region }}</td>
       </tr>
       {% else %}
-      <tr data-table-filter-empty><td colspan="{% if canDelete %}6{% else %}5{% endif %}" class="px-6 py-10 text-center text-sm text-gray-400">{% if q != blank %}No contacts match this search.{% else %}No contacts yet — create or import some.{% endif %}</td></tr>
+      <tr data-table-filter-empty><td colspan="{% if canDelete %}6{% else %}5{% endif %}" class="px-6 py-10 text-center text-sm text-gray-400">{% if isFiltered %}No contacts match this search.{% else %}No contacts yet — create or import some.{% endif %}</td></tr>
       {% endfor %}
     </tbody>
   </table>

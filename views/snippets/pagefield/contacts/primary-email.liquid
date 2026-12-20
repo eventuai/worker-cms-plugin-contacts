@@ -1,0 +1,16 @@
+{%- comment -%}
+  Primary email for eDM. assets/contact-form.js adds the contact's other
+  addresses, including ones typed but not saved yet.
+{%- endcomment -%}
+<div>
+<label for="{{ field.id }}" class="min-w-0 block lg:flex items-center">
+  <span class="w-full lg:max-w-[100px] lg:me-2 block text-sm font-medium text-gray-700 leading-[1.2] mb-1 lg:mb-0 overflow-hidden">{{ field.label }}</span>
+  <select id="{{ field.id }}" name="{{ field.inputName }}" data-primary-email
+          class="block min-w-0 w-full max-w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+    <option value="">Automatic (personal, then work email)</option>
+    {%- if field.value != "" %}
+    <option value="{{ field.value }}" selected>{{ field.value }}</option>
+    {%- endif %}
+  </select>
+</label>
+</div>

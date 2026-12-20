@@ -13,7 +13,6 @@ import {
   CmsNotConfiguredError,
   attr,
   items,
-  localized,
   pointer,
   type CmsClientEnv,
   type CmsPage,
@@ -32,12 +31,19 @@ export {
   CmsNotConfiguredError,
   attr,
   items,
-  localized,
   pointer,
   type CmsClientEnv,
   type CmsPage,
   type CmsPageInput,
 };
+
+/** A field's text in `language`, else in the first language that is filled in: new pages hold an empty default. */
+export function localized(lect: Record<string, unknown>, key: string, language = 'en'): string {
+  const value = lect[key] ?? '';
+  if (typeof value !== 'object' || Array.isArray(value)) return String(value);
+  const texts = value as Record<string, unknown>;
+  return String([texts[language], ...Object.values(texts)].find(text => String(text ?? '').trim()) ?? '');
+}
 
 export class CmsClient extends BaseCmsClient {
   declare credits: CmsCreditMethods['credits'];
@@ -136,7 +142,7 @@ export interface ContactRow {
 }
 
 /** Flat row for the admin list / export / typeahead. */
-export function contactRow(page: CmsPage, language = 'en'): ContactRow {
+export function contactRow(page: Pick<CmsPage, 'id' | 'name' | 'lect'>, language = 'en'): ContactRow {
   const lect = page.lect;
   const firstPosition = items(lect, 'position').find((position) =>
     String(position.organization_name ?? '') !== '' || String(position.title ?? '') !== '') ?? {};

@@ -24,9 +24,10 @@ import { QualityKeyMissingError } from './email-quality-records';
 
 import MANIFEST from './manifest.json';
 import { CmsClient, CmsApiError, CmsNotConfiguredError } from './cms';
-import { ADMIN_BASE, bulkDeleteContacts, checkDuplicate, contactsIndex, searchJson, setPrimaryEmail } from './contacts';
+import { ADMIN_BASE, bulkDeleteContacts, checkDuplicate, contactsIndex, searchJson, setPrimaryEmail, suggestJson } from './contacts';
 import { contactProfile } from './contact-profile';
 import { emailQualityIndex, setEmailStatus, submitToVerifier, type VerifierEnv } from './email-quality';
+import { millionVerifier, type MillionVerifierEnv } from './million-verifier';
 import { contactQualityReport } from './reports';
 import { backfillPass, backfillPreview, organizationsIndex, organizationsSearchJson } from './organizations';
 import { contactsAccessForRequest, forbidden } from './permissions';
@@ -40,7 +41,7 @@ import {
   tenantClientEnv,
 } from '@lionrockjs/worker-cms-plugin';
 
-interface PluginEnv extends VerifierEnv {
+interface PluginEnv extends VerifierEnv, MillionVerifierEnv {
   PLUGIN_SECRET?: string;
   /** Base URL of the CMS Worker (for the Plugin API page read/write API). */
   CMS_URL?: string;
@@ -154,9 +155,10 @@ async function handleAdmin(request: Request, env: PluginEnv, url: URL): Promise<
     }
     if (sub === 'check-duplicate.json') return checkDuplicate(cms, url, access.canRevealPii);
     if (sub === 'search.json') return searchJson(cms, url, access.canRevealPii);
+    if (sub === 'suggest.json') return suggestJson(cms, url);
     if (/^[1-9]\d*$/.test(sub) && segments.length === 2) {
       if (request.method !== 'GET') return new Response('method not allowed', { status: 405, headers: { Allow: 'GET' } });
-      return contactProfile(cms, env.VIEWS, Number(sub), url, access, jsonOnly);
+      return contactProfile(cms, env, env.VIEWS, Number(sub), url, access, jsonOnly);
     }
   }
 
@@ -182,6 +184,10 @@ async function handleAdmin(request: Request, env: PluginEnv, url: URL): Promise<
       if (!access.canUpdate) return forbidden();
       return qualityRekey(request, cms, env, env.VIEWS, jsonOnly);
     }
+    if (segments[1] === 'verifier') {
+      if (!access.canUpdate) return forbidden();
+      return millionVerifier(request, cms, env, env.VIEWS, url, segments[2] ?? '', jsonOnly);
+    }
     if (segments[1] === 'status' && request.method === 'POST') {
       if (!access.canUpdate) return forbidden();
       return setEmailStatus(request, cms, env);
@@ -194,7 +200,7 @@ async function handleAdmin(request: Request, env: PluginEnv, url: URL): Promise<
   }
 
   if (section === 'reports') {
-    return contactQualityReport(cms, env.VIEWS, jsonOnly);
+    return contactQualityReport(cms, env.VIEWS, access.canRevealPii, jsonOnly);
   }
 
   return contactsIndex(cms, env, env.VIEWS, new URL(`${url.origin}${ADMIN_BASE}/contacts`), access, jsonOnly);

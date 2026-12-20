@@ -1,3 +1,4 @@
+import { searchContacts } from './contact-search';
 import { readEmailQuality, qualityEmail, qualityStatus, type QualityInput, type QualityKeyEnv } from './email-quality-records';
 import { saveQuality } from './quality-import';
 import { primaryEdmEmail } from './contact-email';
@@ -11,6 +12,7 @@ import { adminView } from '@lionrockjs/worker-cms-plugin';
 export interface VerifierEnv extends QualityKeyEnv {
   VERIFIER_API_URL?: string;
   VERIFIER_API_KEY?: string;
+  MILLION_VERIFIER_KEY?: string;
 }
 
 const STATUSES = ['verified', 'unverified', 'risky', 'invalid', 'pending'] as const;
@@ -27,7 +29,7 @@ export async function emailQualityIndex(
   const flash = (url.searchParams.get('flash') ?? '').trim();
 
   const offset = Math.max(0, Number.parseInt(url.searchParams.get('offset') || '0', 10) || 0);
-  const { pages: contacts, total } = await cms.list('contact', { q: q || undefined, limit: 100, offset });
+  const { pages: contacts, total } = await searchContacts(cms, { q, limit: 100, offset }, true);
   const records = await readEmailQuality(cms, env, [...contacts.flatMap(page => contactEmails(page.lect)), ...(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q) ? [q] : [])]);
   const rows: Array<Record<string, unknown>> = [];
   const counts: Record<string, number> = {};
@@ -51,7 +53,8 @@ export async function emailQualityIndex(
   const pageHref = (start: number) => `${ADMIN_BASE}/email-quality?${new URLSearchParams({ q, offset: String(start) })}`;
   return adminView(views, 'Email Quality', 'email-quality', {
     q, flash, canUpdate, searchAction: `${ADMIN_BASE}/email-quality`, submitAction: `${ADMIN_BASE}/email-quality/submit?offset=${offset}`,
-    importHref: `${ADMIN_BASE}/email-quality/import`, rekeyHref: `${ADMIN_BASE}/email-quality/rekey`, verifierConfigured: Boolean(env.VERIFIER_API_URL && env.VERIFIER_API_KEY),
+    importHref: `${ADMIN_BASE}/email-quality/import`, rekeyHref: `${ADMIN_BASE}/email-quality/rekey`, verifierHref: `${ADMIN_BASE}/email-quality/verifier`,
+    verifierConfigured: Boolean(env.VERIFIER_API_URL && env.VERIFIER_API_KEY), millionVerifierConfigured: Boolean(env.MILLION_VERIFIER_KEY),
     counts: STATUSES.map(status => ({ label: status, value: counts[status] || 0 })),
     rows: q ? rows : unverified, rowCount: (q ? rows : unverified).length, isSearch: !!q,
     previousHref: offset > 0 ? pageHref(Math.max(0, offset - 100)) : '', nextHref: offset + contacts.length < total ? pageHref(offset + 100) : '',

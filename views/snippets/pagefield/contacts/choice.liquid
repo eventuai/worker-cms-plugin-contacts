@@ -1,0 +1,39 @@
+{%- comment -%}
+  Dropdown for a contact field, as value=label pairs (or just values). A stored
+  value keeps its own spelling ("Mr." matches mr), and one that is not listed is
+  added, so saving never changes or clears it.
+{%- endcomment -%}
+{%- case field.name -%}
+{%- when "gender" -%}
+  {%- assign choices = "m=M|f=F" -%}
+{%- when "prefix" -%}
+  {%- assign choices = "dr=Dr.|hon=Hon.|miss=Miss.|mr=Mr.|mrs=Mrs.|ms=Ms.|prof=Prof." -%}
+{%- when "type" -%}
+  {%- assign choices = "wechat=WeChat|instagram=Instagram|facebook=Facebook|twitter=Twitter|linkedin=LinkedIn|weibo=Weibo|red=Xiaohongshu|line=Line" -%}
+{%- when "nationality" -%}
+  {%- assign choices = "Chinese|Singaporean|Thai|Afghan|Albanian|Algerian|American|Andorran|Angolan|Anguillan|Citizen of Antigua and Barbuda|Argentine|Armenian|Australian|Austrian|Azerbaijani|Bahamian|Bahraini|Bangladeshi|Barbadian|Belarusian|Belgian|Belizean|Beninese|Bermudian|Bhutanese|Bolivian|Citizen of Bosnia and Herzegovina|Botswanan|Brazilian|British|British Virgin Islander|Bruneian|Bulgarian|Burkinan|Burmese|Burundian|Cambodian|Cameroonian|Canadian|Cape Verdean|Cayman Islander|Central African|Chadian|Chilean|Colombian|Comoran|Congolese (Congo)|Congolese (DRC)|Cook Islander|Costa Rican|Croatian|Cuban|Cymraes|Cymro|Cypriot|Czech|Danish|Djiboutian|Dominican|Citizen of the Dominican Republic|Dutch|East Timorese|Ecuadorean|Egyptian|Emirati|English|Equatorial Guinean|Eritrean|Estonian|Ethiopian|Faroese|Fijian|Filipino|Finnish|French|Gabonese|Gambian|Georgian|German|Ghanaian|Gibraltarian|Greek|Greenlandic|Grenadian|Guamanian|Guatemalan|Citizen of Guinea-Bissau|Guinean|Guyanese|Haitian|Honduran|Hungarian|Icelandic|Indian|Indonesian|Iranian|Iraqi|Irish|Israeli|Italian|Ivorian|Jamaican|Japanese|Jordanian|Kazakh|Kenyan|Kittitian|Citizen of Kiribati|Kosovan|Kuwaiti|Kyrgyz|Lao|Latvian|Lebanese|Liberian|Libyan|Liechtenstein citizen|Lithuanian|Luxembourger|Macanese|Macedonian|Malagasy|Malawian|Malaysian|Maldivian|Malian|Maltese|Marshallese|Martiniquais|Mauritanian|Mauritian|Mexican|Micronesian|Moldovan|Monegasque|Mongolian|Montenegrin|Montserratian|Moroccan|Mosotho|Mozambican|Namibian|Nauruan|Nepalese|New Zealander|Nicaraguan|Nigerian|Nigerien|Niuean|North Korean|Northern Irish|Norwegian|Omani|Pakistani|Palauan|Palestinian|Panamanian|Papua New Guinean|Paraguayan|Peruvian|Pitcairn Islander|Polish|Portuguese|Prydeinig|Puerto Rican|Qatari|Romanian|Russian|Rwandan|Salvadorean|Sammarinese|Samoan|Sao Tomean|Saudi Arabian|Scottish|Senegalese|Serbian|Citizen of Seychelles|Sierra Leonean|Slovak|Slovenian|Solomon Islander|Somali|South African|South Korean|South Sudanese|Spanish|Sri Lankan|St Helenian|St Lucian|Stateless|Sudanese|Surinamese|Swazi|Swedish|Swiss|Syrian|Tajik|Tanzanian|Togolese|Tongan|Trinidadian|Tristanian|Tunisian|Turkish|Turkmen|Turks and Caicos Islander|Tuvaluan|Ugandan|Ukrainian|Uruguayan|Uzbek|Vatican citizen|Citizen of Vanuatu|Venezuelan|Vietnamese|Vincentian|Wallisian|Welsh|Yemeni|Zambian|Zimbabwean" -%}
+{%- endcase -%}
+{%- assign choices = choices | split: "|" -%}
+{%- assign current = field.value | downcase | remove: "." | strip -%}
+{%- assign found = false -%}
+<div>
+<label for="{{ field.id }}" class="min-w-0 block lg:flex items-center">
+  <span class="w-full lg:max-w-[100px] lg:me-2 block text-sm font-medium text-gray-700 leading-[1.2] mb-1 lg:mb-0 overflow-hidden">{{ field.label }}</span>
+  <select id="{{ field.id }}" name="{{ field.inputName }}"
+          class="block min-w-0 w-full max-w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+    <option value="">Please select</option>
+    {%- for choice in choices -%}
+      {%- assign pair = choice | split: "=" -%}
+      {%- assign key = pair[0] | downcase -%}
+      {%- if key == current %}{% assign found = true %}
+    <option value="{{ field.value }}" selected>{{ pair | last }}</option>
+      {%- else %}
+    <option value="{{ pair[0] }}">{{ pair | last }}</option>
+      {%- endif -%}
+    {%- endfor -%}
+    {%- if current != "" and found == false %}
+    <option value="{{ field.value }}" selected>{{ field.value }}</option>
+    {%- endif %}
+  </select>
+</label>
+</div>

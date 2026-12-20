@@ -7,6 +7,10 @@
   </div>
 </div>
 
+<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 contacts-mb-4 flex flex-wrap gap-6">
+  {% for entry in quality %}<div class="text-sm text-gray-500">{{ entry.label }} <span class="text-lg font-bold text-gray-900">{{ entry.count }}</span> ({{ entry.percent }}%)</div>{% endfor %}
+</div>
+
 {% for tier in tiers %}
 <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 contacts-mb-4">
   <div class="flex items-center justify-between gap-4 mb-4">
@@ -22,7 +26,41 @@
   {% else %}
   <p class="text-sm text-gray-400">No contacts in this tier.</p>
   {% endif %}
+  {% if tier.types.size > 0 %}
+  <h3 class="mt-3 text-sm font-medium text-gray-700">Contact types</h3>
+  <div class="mt-1 flex flex-wrap gap-3 text-sm text-gray-500">
+    {% for type in tier.types %}<span>{% if type.href != blank %}<a class="text-indigo-600 hover:underline" href="{{ type.href }}">{{ type.name }}</a>{% else %}{{ type.name }}{% endif %} {{ type.count }} ({{ type.percent }}%)</span>{% endfor %}
+  </div>
+  {% endif %}
 </div>
 {% endfor %}
+
+<div class="grid gap-6 sm:grid-cols-2 contacts-mb-4">
+  {% for top in tops %}
+  <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+    <h2 class="mb-3 text-lg font-bold text-gray-900">{{ top.label }}</h2>
+    {% for row in top.rows %}
+    <div class="flex items-center justify-between gap-4 text-sm text-gray-500"><a class="min-w-0 break-words text-indigo-600 hover:underline" href="{{ row.href }}">{{ row.name }}</a> <span>{{ row.count }}</span></div>
+    {% else %}<p class="text-sm text-gray-400">None yet.</p>{% endfor %}
+  </div>
+  {% endfor %}
+</div>
+
+{% if canRevealPii %}
+{% for group in shared %}
+<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 contacts-mb-4">
+  <h2 class="mb-3 text-lg font-bold text-gray-900">{{ group.label }}</h2>
+  <div class="divide-y divide-gray-100">
+    {% for row in group.rows %}
+    <div class="py-3 text-sm text-gray-700"><span class="font-medium">{{ row.value }}</span> <span class="text-gray-500">{{ row.count }} contacts</span>
+      <div class="mt-1 flex flex-wrap gap-2">{% for contact in row.contacts %}<a class="text-indigo-600 hover:underline" href="{{ contact.href }}">{{ contact.name }}</a> {% endfor %}{% if row.more > 0 %}<span class="text-gray-500">and {{ row.more }} more</span>{% endif %}</div>
+    </div>
+    {% else %}<p class="text-sm text-gray-400">None found.</p>{% endfor %}
+  </div>
+</div>
+{% endfor %}
+{% else %}
+<p class="mt-1 text-sm text-gray-500">Shared emails and phones are listed for people who may see personal data.</p>
+{% endif %}
 
 <p class="mt-1 text-sm text-gray-500">The legacy user-usage report is not ported — it reads the CMS's audit tables, which the plugin API doesn't expose.</p>

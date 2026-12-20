@@ -31,6 +31,20 @@
    "label": "Contacts list bulk selection (select all + selected count)"
   },
   {
+   "path": "/assets/contact-duplicates.js",
+   "label": "Duplicate warning in the contact editor",
+   "editorTypes": [
+    "contact"
+   ]
+  },
+  {
+   "path": "/assets/contact-form.js",
+   "label": "Automatic name, suggestions and primary email choices in the contact editor",
+   "editorTypes": [
+    "contact"
+   ]
+  },
+  {
    "path": "/assets/contacts.css",
    "label": "Contacts admin stylesheet"
   }
@@ -65,20 +79,20 @@
   "blueprint": {
    "contact": [
     "@id",
-    "@source",
+    "@source:contacts/suggest",
     "@updated_at",
-    "@gender",
-    "@prefix",
-    "@suffix",
-    "@region",
-    "@nationality",
+    "@gender:contacts/choice",
+    "@prefix:contacts/choice",
+    "@suffix:contacts/suggest",
+    "@region:contacts/suggest",
+    "@nationality:contacts/choice",
     "@prefer_language",
-    "@birthday",
+    "@birthday:contacts/birthday",
     "@referral_by",
     "@remarks",
     "@optout_mobile",
     "@optout_email",
-    "@primary_email",
+    "@primary_email:contacts/primary-email",
     "@email_status",
     "@remark_file:file",
     "@attachment:picture",
@@ -92,7 +106,7 @@
     {
      "position": [
       "@type",
-      "client",
+      "client:contacts/suggest",
       "*organization",
       "@website",
       "@direct_phone:tel",
@@ -101,7 +115,7 @@
       "@fax:tel",
       "@email:email",
       "@general_email:email",
-      "organization_name",
+      "organization_name:contacts/suggest",
       "department",
       "title",
       "address"
@@ -121,7 +135,7 @@
     },
     {
      "social_media": [
-      "@type",
+      "@type:contacts/choice",
       "@url"
      ]
     },
