@@ -45,18 +45,34 @@ export function localized(lect: Record<string, unknown>, key: string, language =
   return String([texts[language], ...Object.values(texts)].find(text => String(text ?? '').trim()) ?? '');
 }
 
+/** The host-signed `acting_token` of the user behind an admin request, or null. */
+export function actingToken(request: Request): string | null {
+  try {
+    const user = JSON.parse(request.headers.get('x-cms-user') ?? '') as { acting_token?: unknown } | null;
+    return typeof user?.acting_token === 'string' && user.acting_token ? user.acting_token : null;
+  } catch {
+    return null;
+  }
+}
+
 export class CmsClient extends BaseCmsClient {
   declare credits: CmsCreditMethods['credits'];
   declare creditQuote: CmsCreditMethods['creditQuote'];
   declare chargeCredits: CmsCreditMethods['chargeCredits'];
   declare reportCreditUsage: CmsCreditMethods['reportCreditUsage'];
 
-  constructor(env: CmsClientEnv) {
+  /** `actingToken` is the host's signed proof of the signed-in user. The CMS
+   * lets a search match fields labelled as PII only when it names one who may see them. */
+  constructor(env: CmsClientEnv, actingToken?: string | null) {
     super({
       cmsUrl: env.CMS_URL,
       pluginSecret: env.PLUGIN_SECRET,
       pluginId: PLUGIN_ID,
-      fetcher: (input, init) => globalThis.fetch(input, init),
+      // Every call carries the plugin secret, so a redirect is never followed.
+      fetcher: (input, init) => globalThis.fetch(input, {
+        ...init, redirect: 'manual',
+        headers: { ...init?.headers as Record<string, string>, ...(actingToken ? { 'x-acting-user-token': actingToken } : {}) },
+      }),
     });
     return withCredits(this);
   }

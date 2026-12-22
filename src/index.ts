@@ -23,7 +23,7 @@ import { QualityKeyMissingError } from './email-quality-records';
 // ============================================================
 
 import MANIFEST from './manifest.json';
-import { CmsClient, CmsApiError, CmsNotConfiguredError } from './cms';
+import { CmsClient, actingToken, CmsApiError, CmsNotConfiguredError } from './cms';
 import { ADMIN_BASE, bulkDeleteContacts, checkDuplicate, contactsIndex, searchJson, setPrimaryEmail, suggestJson } from './contacts';
 import { contactProfile } from './contact-profile';
 import { emailQualityIndex, setEmailStatus, submitToVerifier, type VerifierEnv } from './email-quality';
@@ -139,7 +139,7 @@ async function handleAdmin(request: Request, env: PluginEnv, url: URL): Promise<
   const access = contactsAccessForRequest(request);
   if (!access.canRead) return forbidden();
   const jsonOnly = wantsJson(url);
-  const cms = new CmsClient(env);
+  const cms = new CmsClient(env, actingToken(request));
   const section = segments[0] || 'contacts';
 
   if (section === 'contacts') {
