@@ -12,7 +12,7 @@
 // directly, which the Plugin API deliberately doesn't expose to plugins.
 // ============================================================
 
-import { CmsClient, contactRow, items, organizationNameKey } from './cms';
+import { CmsClient, contactRow, isHidden, items, organizationNameKey } from './cms';
 import { MIN_PHONE_DIGITS } from './contact-duplicates';
 import { ADMIN_BASE } from './contacts';
 import { adminView } from '@lionrockjs/worker-cms-plugin';
@@ -101,7 +101,7 @@ export async function contactQualityReport(cms: CmsClient, views: Fetcher, canRe
         share(phones, directPhones(page.lect), contact);
       }
       const organization = row.organization.trim();
-      if (organization) tally(organizations, organizationNameKey(organization) || organization, organization, listHref({ q: organization, field: 'work' }));
+      if (organization && !isHidden(organization)) tally(organizations, organizationNameKey(organization) || organization, organization, listHref({ q: organization, field: 'work' }));
 
       const tags = page.tags ?? [];
       for (const tag of tags) if (tag.taxonomy_slug === 'industry') tally(industries, String(tag.id), tag.name, listHref({ tag: String(tag.id) }));
@@ -151,7 +151,7 @@ export async function contactQualityReport(cms: CmsClient, views: Fetcher, canRe
 
 /** Direct-method tier per the legacy analyzeContactTier rules. */
 export function contactTier(lect: Record<string, unknown>): 1 | 2 | 3 | 4 | 5 {
-  const has = (value: unknown): boolean => Boolean(String(value ?? '').trim()) && !String(value).includes('***');
+  const has = (value: unknown): boolean => Boolean(String(value ?? '').trim());
 
   let hasPhone = items(lect, 'phone').some((entry) => has(entry.phone));
   let hasEmail = items(lect, 'email').some((entry) => has(entry.email));

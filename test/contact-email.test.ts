@@ -40,7 +40,8 @@ describe('withheld contact addresses', () => {
     expect(assistantCcEmails(hidden)).toEqual([]);
     expect(contactEmails(hidden)).toEqual([]);
     expect(qualityEmail('p***@e***.test')).toBe('');
-    expect(contactTier(hidden)).toBe(5);
+    // The CMS leaves an empty field empty, so a mask still counts as a way to reach someone.
+    expect(contactTier(hidden)).toBe(3);
     expect(primaryEdmEmail({ ...lect, primary_email: '***' })).toBe('');
     expect(contactEmails({ ...hidden, email: [{ email: 'usable@example.com' }] })).toEqual(['usable@example.com']);
   });

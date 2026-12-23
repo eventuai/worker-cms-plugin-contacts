@@ -1,6 +1,6 @@
 import { readEmailQuality, qualityEmail, qualityStatus, type QualityKeyEnv } from './email-quality-records';
 import { duplicateContacts } from './contact-duplicates';
-import { contactEmailOptions, isMaskedEmail } from './contact-email';
+import { contactEmailOptions, hiddenDetails, isMaskedEmail } from './contact-email';
 import { SEARCH_FIELDS, SORTS, searchContacts } from './contact-search';
 import manifest from './manifest.json';
 // ============================================================
@@ -15,7 +15,7 @@ import manifest from './manifest.json';
 // index.
 // ============================================================
 
-import { CmsClient, PLUGIN_ID, attr, contactRow, items, localized, organizationDisplayName } from './cms';
+import { CmsClient, PLUGIN_ID, attr, contactRow, isHidden, items, localized, organizationDisplayName } from './cms';
 import type { ContactsAccess } from './permissions';
 import { adminView, parseCmsUser } from '@lionrockjs/worker-cms-plugin';
 
@@ -66,8 +66,10 @@ export async function contactsIndex(cms: CmsClient, env: QualityKeyEnv, views: F
       if (quality) row.emailStatus = qualityStatus(quality.lect);
     }
   } else {
-    for (const row of rows) {
-      row.email = row.email ? '***' : '';
+    for (const [index, row] of rows.entries()) {
+      const hidden = hiddenDetails(pages[index].lect);
+      row.email = hidden.email || (row.email ? '***' : '');
+      row.phone ||= hidden.phone;
       row.emails = [];
       row.primaryEmail = '';
       row.primaryEmailOptions = [];
@@ -158,7 +160,7 @@ export async function checkDuplicate(cms: CmsClient, url: URL, canRevealPii: boo
   if (!email && !name && !phone) return Response.json({ duplicates: [] });
 
   const exclude = Number(url.searchParams.get('exclude'));
-  const matches = (await duplicateContacts(cms, email, name, phone)).filter((page) => page.id !== exclude);
+  const matches = (await duplicateContacts(cms, email, name, phone, canRevealPii)).filter((page) => page.id !== exclude);
   return Response.json({
     duplicates: matches.slice(0, 9).map((page) => {
       const row = contactRow(page);
@@ -218,7 +220,7 @@ export async function suggestJson(cms: CmsClient, url: URL): Promise<Response> {
   ]) {
     const value = raw.trim();
     const key = value.toLowerCase();
-    if (value && key.includes(q) && !found.has(key)) found.set(key, value);
+    if (value && !isHidden(value) && key.includes(q) && !found.has(key)) found.set(key, value);
   }
   return Response.json({ values: [...found.values()].sort((a, b) => a.localeCompare(b)).slice(0, 50) });
 }

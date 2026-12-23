@@ -1,5 +1,5 @@
 import { adminView } from '@lionrockjs/worker-cms-plugin';
-import { contactDisplayName, contactEmails, items, pointer, type CmsClient } from './cms';
+import { contactDisplayName, contactEmails, isHidden, items, pointer, type CmsClient } from './cms';
 import { MIN_PHONE_DIGITS } from './contact-duplicates';
 import { primaryEdmEmail } from './contact-email';
 import { sensitivePaths } from './contact-search';
@@ -52,7 +52,7 @@ function profileFields(lect: Record<string, unknown>, definitions: string[], can
     const isFile = definition.endsWith(':file');
     const values = fieldValues(isPointer ? pointer(lect, key) : lect[key]);
     if (!values.length) return [];
-    const visibleValues = !canRevealPii && (isFile || sensitivePaths.has(prefix + key)) ? ['***'] : values;
+    const visibleValues = !canRevealPii && (isFile || sensitivePaths.has(prefix + key)) ? [values.find(isHidden) ?? '***'] : values;
     const title = key.replaceAll('_', ' ').replace(/\b(?:id|rsvp|url)\b/g, acronym => acronym.toUpperCase());
     const label = fieldLabels[key] ?? (isPointer ? `${title[0].toUpperCase()}${title.slice(1)} ID` : title[0].toUpperCase() + title.slice(1));
     const links = isFile ? (canRevealPii ? values.map(fileLink) : [])

@@ -96,7 +96,7 @@ async function unverifiedEmails(cms: CmsClient, env: MillionVerifierEnv, offset:
   let contacts = 0; let total = 0;
   const pagesLeft = Math.max(1, Math.min(CONTACT_PAGES, REQUESTS - 5 - requests));
   for (let i = 0; i < pagesLeft; i++) {
-    const list = await cms.list('contact', { fields: ['lect'], limit: LIST, offset: offset + contacts });
+    const list = await cms.list('contact', { fields: ['slug', 'lect'], limit: LIST, offset: offset + contacts });
     total = list.total ?? 0;
     contacts += list.pages.length;
     for (const { lect = {} } of list.pages) {

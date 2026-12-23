@@ -1,8 +1,16 @@
-import { attr, items, localized } from './cms';
+import { attr, isHidden, items, localized } from './cms';
 
 // The host uses *** for withheld fields, including partial display masks.
-export function isMaskedEmail(value: unknown): boolean {
-  return typeof value === 'string' && value.includes('***');
+export const isMaskedEmail = (value: unknown): boolean => isHidden(value);
+
+/** The first masked email and phone of a contact, to show someone who may not see them. */
+export function hiddenDetails(lect: Record<string, unknown>): { email: string; phone: string } {
+  const first = (values: string[]) => values.find(isHidden) ?? '';
+  const positions = items(lect, 'position');
+  return {
+    email: first([...items(lect, 'email'), ...positions].map(row => attr(row, 'email'))),
+    phone: first([...items(lect, 'phone').map(row => attr(row, 'phone')), ...positions.map(row => attr(row, 'direct_phone'))]),
+  };
 }
 
 export interface ContactEmailOption { email: string; label: string; source: string }

@@ -23,7 +23,7 @@ import { QualityKeyMissingError } from './email-quality-records';
 // ============================================================
 
 import MANIFEST from './manifest.json';
-import { CmsClient, actingToken, CmsApiError, CmsNotConfiguredError } from './cms';
+import { CmsClient, actingToken, CmsApiError, CmsNotConfiguredError, HiddenRecordsError } from './cms';
 import { ADMIN_BASE, bulkDeleteContacts, checkDuplicate, contactsIndex, searchJson, setPrimaryEmail, suggestJson } from './contacts';
 import { contactProfile } from './contact-profile';
 import { emailQualityIndex, setEmailStatus, submitToVerifier, type VerifierEnv } from './email-quality';
@@ -106,6 +106,7 @@ export default {
       } catch (error) {
         if (error instanceof QualityImportError) return adminView(env.VIEWS, 'Import verifier results', 'error', { heading: 'Invalid verifier report', message: error.message });
         if (error instanceof QualityKeyMissingError) return adminView(env.VIEWS, 'Contacts', 'error', { heading: 'Email quality key not configured', message: error.message });
+        if (error instanceof HiddenRecordsError) return adminView(env.VIEWS, 'Contacts', 'error', { heading: 'Contacts needs an approval', message: error.message });
         if (error instanceof CmsNotConfiguredError) {
           return adminView(env.VIEWS, 'Contacts', 'error', {
             heading: 'CMS link not configured',
@@ -139,7 +140,7 @@ async function handleAdmin(request: Request, env: PluginEnv, url: URL): Promise<
   const access = contactsAccessForRequest(request);
   if (!access.canRead) return forbidden();
   const jsonOnly = wantsJson(url);
-  const cms = new CmsClient(env, actingToken(request));
+  const cms = new CmsClient(env, actingToken(request), access.canRevealPii);
   const section = segments[0] || 'contacts';
 
   if (section === 'contacts') {
@@ -166,8 +167,8 @@ async function handleAdmin(request: Request, env: PluginEnv, url: URL): Promise<
     const sub = segments[1] ?? '';
     if (sub === 'search.json') return organizationsSearchJson(cms, url);
     if (sub === 'backfill') {
-      // Creates organizations and updates contact positions.
-      if (!access.canCreate || !access.canUpdate) return forbidden();
+      // Creates organizations and updates contact positions, by their real names.
+      if (!access.canCreate || !access.canUpdate || !access.canRevealPii) return forbidden();
       if (request.method === 'POST') return backfillPass(cms, env.VIEWS, jsonOnly);
       return backfillPreview(cms, env.VIEWS, jsonOnly);
     }

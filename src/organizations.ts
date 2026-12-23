@@ -49,7 +49,7 @@ export async function organizationsIndex(cms: CmsClient, views: Fetcher, url: UR
     flash,
     canCreate: access.canCreate,
     canUpdate: access.canUpdate,
-    canBackfill: access.canCreate && access.canUpdate,
+    canBackfill: access.canCreate && access.canUpdate && access.canRevealPii,
     rows,
     total,
     count: rows.length,

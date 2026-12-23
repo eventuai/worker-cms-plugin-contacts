@@ -4,6 +4,11 @@
  "version": "0.1.0",
  "trustLevel": "trusted-ui",
  "autoTenant": true,
+ "capabilities": [
+  "reveal:contact",
+  "reveal:organization",
+  "reveal:email_quality"
+ ],
  "tenantVars": [
   "EMAIL_QUALITY_KEY"
  ],

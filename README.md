@@ -20,6 +20,29 @@ manifests after deployment to expose the new fields; no new JS approval is neede
 
 Contacts links to the host's contact-scoped advanced search, preserving the current search term. The host controls search permissions and feature availability and shows CSV export when the import-export plugin is enabled; the contacts plugin does not duplicate those engines.
 
+## Approve names and contact details
+
+The CMS sends `***` for every name, email and phone until an administrator
+approves **See real names and contact details** for `contact`, `organization`
+and `email_quality` under **Plugins → Contacts → Page types**. Until then people
+with PII reveal see a page saying what to approve instead of the contacts, so
+nothing is matched against, saved over or sent to a verifier by mistake.
+
+People also need `pii:reveal` to see the details. Without it they:
+
+- see enough of a name to tell people apart (`A*** Lo***e`), with emails and
+  phones hidden
+- are still warned of duplicates by name and by phone (the last 7 digits, when
+  any space falls before the last 4), but not by email
+- get no company suggestions in the contact editor, and no top organizations in
+  reports
+- cannot run the organizations backfill, which works by real names
+
+Verifier reports imported while the CMS hid emails, before this approval
+existed, may have been saved as second records that nothing reads (their slug
+ends in `-2`, `-3` and so on). Import those reports again, then delete the extra
+records.
+
 ## Contact list, profile and report
 
 The list searches all fields or one group (name, email / phone, work, address, spouse, assistant, social media), filters by a contact tag, and sorts by name or organization. These stay in place while paging, opening a profile or saving. Emails are encrypted in the CMS, so searches go through `POST /__cms/pages/search`; people without PII reveal get no matches on them. **Deploy the CMS first**: sorting by organization, the tag list and searching without PII reveal need its `sort` paths, `content-meta?tags=` and `sealed` option.

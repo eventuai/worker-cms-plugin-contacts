@@ -55,6 +55,14 @@ export function actingToken(request: Request): string | null {
   }
 }
 
+/** A name, address or number the CMS masked: `***` or `co***n@ou***k.com`. */
+export const isHidden = (value: unknown): boolean => typeof value === 'string' && value.includes('***');
+
+/** The CMS masked a record of someone who may see it: the plugin itself is not approved. */
+export class HiddenRecordsError extends Error {
+  constructor() { super('The CMS hides names and contact details from this plugin. Ask an administrator to approve “See real names and contact details” for contact, organization and email_quality under Plugins → Contacts → Page types.'); }
+}
+
 export class CmsClient extends BaseCmsClient {
   declare credits: CmsCreditMethods['credits'];
   declare creditQuote: CmsCreditMethods['creditQuote'];
@@ -62,17 +70,29 @@ export class CmsClient extends BaseCmsClient {
   declare reportCreditUsage: CmsCreditMethods['reportCreditUsage'];
 
   /** `actingToken` is the host's signed proof of the signed-in user. The CMS
-   * lets a search match fields labelled as PII only when it names one who may see them. */
-  constructor(env: CmsClientEnv, actingToken?: string | null) {
+   * lets a search match fields labelled as PII only when it names one who may see them.
+   * `canRevealPii` says whether they may: someone who may not is sent partial
+   * masks, enough to tell people apart, and for someone who may a masked record
+   * is an error, because comparing or saving masks makes duplicates. */
+  constructor(env: CmsClientEnv, actingToken?: string | null, canRevealPii?: boolean) {
     super({
       cmsUrl: env.CMS_URL,
       pluginSecret: env.PLUGIN_SECRET,
       pluginId: PLUGIN_ID,
       // Every call carries the plugin secret, so a redirect is never followed.
-      fetcher: (input, init) => globalThis.fetch(input, {
-        ...init, redirect: 'manual',
-        headers: { ...init?.headers as Record<string, string>, ...(actingToken ? { 'x-acting-user-token': actingToken } : {}) },
-      }),
+      fetcher: async (input, init) => {
+        const response = await globalThis.fetch(input, {
+          ...init, redirect: 'manual',
+          headers: {
+            ...init?.headers as Record<string, string>,
+            ...(actingToken ? { 'x-acting-user-token': actingToken } : {}),
+            ...(canRevealPii === false ? { 'x-mask-style': 'partial' } : {}),
+          },
+        });
+        // No real slug holds asterisks, so this marks a masked record whatever its fields.
+        if (canRevealPii && response.ok && (await response.clone().text()).includes('"slug":"***"')) throw new HiddenRecordsError();
+        return response;
+      },
     });
     return withCredits(this);
   }
@@ -120,7 +140,7 @@ export function contactPhones(lect: Record<string, unknown>): string[] {
   const found = new Set<string>();
   const add = (value: unknown): void => {
     const digits = String(value ?? '').replace(/\D/g, '');
-    if (digits) found.add(digits);
+    if (digits && !isHidden(value)) found.add(digits);
   };
   for (const entry of items(lect, 'phone')) add(entry.phone);
   for (const position of items(lect, 'position')) {
