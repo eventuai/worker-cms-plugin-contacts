@@ -1,3 +1,4 @@
+import { signedCmsFetch } from '@lionrockjs/worker-cms-plugin';
 import { primaryEdmEmail, contactEmailOptions, isMaskedEmail } from './contact-email';
 // ============================================================
 // Contacts Suite CMS bridge.
@@ -81,7 +82,7 @@ export class CmsClient extends BaseCmsClient {
       pluginId: PLUGIN_ID,
       // Every call carries the plugin secret, so a redirect is never followed.
       fetcher: async (input, init) => {
-        const response = await globalThis.fetch(input, {
+        const response = await signedCmsFetch(env.PLUGIN_SECRET, input, {
           ...init, redirect: 'manual',
           headers: {
             ...init?.headers as Record<string, string>,

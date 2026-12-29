@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import worker from '../src/index';
+import worker from './signed-worker';
 import { legacyQualitySlug, qualitySlug } from '../src/email-quality-records';
 import { parseVerifierReport } from '../src/million-verifier';
 import { renderView } from '../src/templates/liquid';

@@ -28,7 +28,8 @@ it('proves the user to the CMS on every call, and never follows a redirect', asy
   expect(calls.map((call) => call.headers.get('x-acting-user-token'))).toEqual(['token', null]);
   for (const call of calls) {
     expect(call.init.redirect).toBe('manual');
-    expect(call.headers.get('x-plugin-secret')).toBe('secret');
+    expect(call.headers.get('x-plugin-secret')).toBeNull();
+    expect(call.headers.get('x-cms-signature')).toMatch(/^v1=/);
   }
 });
 

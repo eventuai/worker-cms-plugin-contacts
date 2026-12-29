@@ -8,7 +8,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import worker from '../src/index';
+import worker from './signed-worker';
 import { renderView } from '../src/templates/liquid';
 
 interface PluginEnv {
@@ -118,7 +118,7 @@ function fakeCms(pages: FakePage[], options: { persist?: boolean } = {}) {
         tags: [...tags.values()].map(({ id, name, taxonomy_slug }) => ({ id, name, taxonomy_slug })),
       });
     }
-    if (url.pathname === '/__cms/pages/batch' && init?.method === 'DELETE') {
+    if (url.pathname === '/__cms/pages/delete-batch' && init?.method === 'POST') {
       const body = JSON.parse(String(init.body)) as { ids: number[] };
       deletes.push(body.ids);
       return Response.json({ ok: true, trashed: body.ids.length });

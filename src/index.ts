@@ -212,3 +212,5 @@ function wantsJson(url: URL): boolean {
   const json = url.searchParams.get('json');
   return format === 'json' || (url.searchParams.has('json') && json !== '0' && json !== 'false');
 }
+
+export { CmsReplay } from '@lionrockjs/worker-cms-plugin';

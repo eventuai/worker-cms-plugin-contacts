@@ -3,7 +3,7 @@
 // is nobody: comparing or saving one makes duplicates.
 
 import { afterEach, expect, it, vi } from 'vitest';
-import worker from '../src/index';
+import worker from './signed-worker';
 import MANIFEST from '../src/manifest.json';
 
 interface Page { id: number; page_type: string; name: string; slug: string; lect: Record<string, any> }
