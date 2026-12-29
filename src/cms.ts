@@ -68,6 +68,7 @@ export class CmsClient extends BaseCmsClient {
   declare credits: CmsCreditMethods['credits'];
   declare creditQuote: CmsCreditMethods['creditQuote'];
   declare chargeCredits: CmsCreditMethods['chargeCredits'];
+  declare refundCredits: CmsCreditMethods['refundCredits'];
   declare reportCreditUsage: CmsCreditMethods['reportCreditUsage'];
 
   /** `actingToken` is the host's signed proof of the signed-in user. The CMS
