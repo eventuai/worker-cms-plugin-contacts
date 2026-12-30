@@ -84,8 +84,8 @@ const duplicates = async (query: string, reveal: boolean) => (await read(`contac
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('asks for the page types that hold people', () => {
-  expect(MANIFEST.capabilities).toEqual(['reveal:contact', 'reveal:organization', 'reveal:email_quality']);
+it('asks to open its own pages and for the page types that hold people', () => {
+  expect(MANIFEST.capabilities).toEqual(['permit:own-pages', 'reveal:contact', 'reveal:organization', 'reveal:email_quality']);
 });
 
 it('shows and compares real details for someone who may see them', async () => {

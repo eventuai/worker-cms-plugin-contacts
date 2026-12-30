@@ -7,6 +7,7 @@
  "trustLevel": "trusted-ui",
  "autoTenant": true,
  "capabilities": [
+  "permit:own-pages",
   "reveal:contact",
   "reveal:organization",
   "reveal:email_quality"

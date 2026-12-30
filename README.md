@@ -43,6 +43,19 @@ existed, may have been saved as second records that nothing reads (their slug
 ends in `-2`, `-3` and so on). Import those reports again, then delete the extra
 records.
 
+## Let staff work without content permissions
+
+The CMS also checks each signed-in user's own role. Someone with only `contacts:`
+permissions gets `403 forbidden_user_action` until an administrator approves **Let
+its permissions open its pages** under **Plugins → Contacts → Page types**. Then
+`plugin:access` and any `contacts:` permission are enough to work inside this plugin.
+Refresh the manifest after deployment to see the approval.
+
+Do not give these people `content:read` instead: it also opens every draft in the
+CMS's own screens. The CMS page editor (**New contact**, **Edit**) still needs
+`content:read` and `content:write`. The CMS cannot tell which `contacts:` permission
+covers which action, so every admin route must check it.
+
 ## Contact list, profile and report
 
 The list searches all fields or one group (name, email / phone, work, address, spouse, assistant, social media), filters by a contact tag, and sorts by name or organization. These stay in place while paging, opening a profile or saving. Emails are encrypted in the CMS, so searches go through `POST /__cms/pages/search`; people without PII reveal get no matches on them. **Deploy the CMS first**: sorting by organization, the tag list and searching without PII reveal need its `sort` paths, `content-meta?tags=` and `sealed` option.
