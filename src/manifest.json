@@ -2,20 +2,68 @@
  "id": "contacts",
  "name": "Contacts Suite",
  "version": "0.1.0",
+ "protocolVersion": 1,
+ "protocolDraft": 1,
+ "trustLevel": "trusted-ui",
+ "autoTenant": true,
+ "capabilities": [
+  "reveal:contact",
+  "reveal:organization",
+  "reveal:email_quality"
+ ],
+ "tenantVars": [
+  "EMAIL_QUALITY_KEY"
+ ],
+ "permissions": [
+  {
+   "value": "contacts:read",
+   "label": "Contacts: view contacts and organizations"
+  },
+  {
+   "value": "contacts:create",
+   "label": "Contacts: create new contacts and organizations"
+  },
+  {
+   "value": "contacts:update",
+   "label": "Contacts: edit contacts and organizations"
+  },
+  {
+   "value": "contacts:delete",
+   "label": "Contacts: delete contacts"
+  }
+ ],
  "assets": [
   {
    "path": "/assets/contacts-bulk.js",
    "label": "Contacts list bulk selection (select all + selected count)"
+  },
+  {
+   "path": "/assets/contact-duplicates.js",
+   "label": "Duplicate warning in the contact editor",
+   "editorTypes": [
+    "contact"
+   ]
+  },
+  {
+   "path": "/assets/contact-form.js",
+   "label": "Automatic name, suggestions and primary email choices in the contact editor",
+   "editorTypes": [
+    "contact"
+   ]
+  },
+  {
+   "path": "/assets/contacts.css",
+   "label": "Contacts admin stylesheet"
   }
  ],
  "nav": [
   {
    "label": "Contacts",
-   "href": "contacts",
-   "roles": [
-    "admin",
-    "editor"
-   ]
+   "href": "contacts"
+  },
+  {
+   "label": "Organizations",
+   "href": "organizations"
   },
   {
    "label": "Email Quality",
@@ -38,21 +86,24 @@
   "blueprint": {
    "contact": [
     "@id",
-    "@source",
+    "@source:contacts/suggest",
     "@updated_at",
-    "@gender",
-    "@prefix",
-    "@suffix",
-    "@region",
-    "@nationality",
+    "@gender:contacts/choice",
+    "@prefix:contacts/choice",
+    "@suffix:contacts/suggest",
+    "@region:contacts/suggest",
+    "@nationality:contacts/choice",
     "@prefer_language",
-    "@birthday",
+    "@birthday:contacts/birthday",
     "@referral_by",
     "@remarks",
     "@optout_mobile",
     "@optout_email",
+    "@primary_email:contacts/primary-email",
     "@email_status",
     "@remark_file:file",
+    "@attachment:picture",
+    "@attachment2:picture",
     "first_name",
     "middle_name",
     "last_name",
@@ -62,15 +113,16 @@
     {
      "position": [
       "@type",
-      "client",
+      "client:contacts/suggest",
+      "*organization",
       "@website",
-      "@direct_phone:phone",
-      "@general_phone:phone",
+      "@direct_phone:tel",
+      "@general_phone:tel",
       "@direct_phone_ext",
-      "@fax:phone",
+      "@fax:tel",
       "@email:email",
       "@general_email:email",
-      "organization_name",
+      "organization_name:contacts/suggest",
       "department",
       "title",
       "address"
@@ -85,18 +137,18 @@
     {
      "phone": [
       "@type",
-      "@phone:phone"
+      "@phone:tel"
      ]
     },
     {
      "social_media": [
-      "@type",
+      "@type:contacts/choice",
       "@url"
      ]
     },
     {
      "home": [
-      "@phone:phone",
+      "@phone:tel",
       "address"
      ]
     },
@@ -108,15 +160,15 @@
     {
      "spouse": [
       "@email",
-      "@phone:phone",
+      "@phone:tel",
       "name"
      ]
     },
     {
      "assistant": [
       "@email:email",
-      "@mobile:phone",
-      "@work_phone:phone",
+      "@mobile:tel",
+      "@work_phone:tel",
       "name"
      ]
     },
@@ -137,17 +189,84 @@
       "@remark"
      ]
     }
+   ],
+   "organization": [
+    "@legal_name",
+    "@registration_no",
+    "@tax_id",
+    "@website",
+    "@general_email:email",
+    "@general_phone:tel",
+    "@remarks",
+    "name",
+    "description:richtext/md",
+    {
+     "address": [
+      "@type",
+      "address"
+     ]
+    },
+    {
+     "people": [
+      "*contact",
+      "@role"
+     ]
+    }
+   ],
+   "email_quality": [
+    "@email:email",
+    "@quality:number",
+    "@status",
+    "@result",
+    "@free",
+    "@source",
+    "@contact_id",
+    "@checked_at:datetime"
    ]
+  },
+  "sensitiveFields": {
+   "contact": {
+    "fields": {
+     "primary_email": { "class": "pii", "search": "exact+ngram", "kind": "email" },
+     "email[*].email": { "class": "pii", "search": "exact+ngram", "kind": "email" },
+     "position[*].email": { "class": "pii", "search": "exact+ngram", "kind": "email" },
+     "spouse[*].email": { "class": "pii", "search": "exact+ngram", "kind": "email" },
+     "assistant[*].email": { "class": "pii", "search": "exact+ngram", "kind": "email" }
+    }
+   },
+   "email_quality": {
+    "fields": {
+     "email": { "class": "pii", "search": "exact", "kind": "email" }
+    }
+   }
+  },
+  "taxonomies": {
+   "contact-type": "Contact Type",
+   "industry": "Industry",
+   "interest": "Interest",
+   "food-allergies": "Food Allergies",
+   "email-status": "Email Status",
+   "phone-status": "Phone Status",
+   "event": "Event",
+   "department": "Department",
+   "role": "Role",
+   "organization-type": "Organization Type"
   },
   "taxonomyLists": {
    "contact": [
-    "Contact Type",
-    "Industry",
-    "Interest",
-    "Food Allergies",
-    "Email Status",
-    "Phone Status",
-    "Event"
+    "contact-type",
+    "industry",
+    "interest",
+    "food-allergies",
+    "email-status",
+    "phone-status",
+    "event",
+    "department",
+    "role"
+   ],
+   "organization": [
+    "organization-type",
+    "industry"
    ]
   }
  }

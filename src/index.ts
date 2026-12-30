@@ -1,3 +1,6 @@
+import { qualityImport, QualityImportError } from './quality-import';
+import { qualityRekey } from './quality-rekey';
+import { QualityKeyMissingError } from './email-quality-records';
 // ============================================================
 // Worker CMS plugin — "contacts" suite (CRM + email quality + reports).
 //
@@ -7,25 +10,38 @@
 // so contacts are authored as CMS pages through the CMS editor; this plugin
 // adds the surrounding machinery the generic editor doesn't have:
 //
-//   contacts       — list + search, CSV export (+ sample), CSV/VCF import
-//                    (preview → confirm), duplicate check, typeahead JSON
+//   contacts       — list + search, duplicate check, typeahead JSON
+//   organizations  — generic company records (list, typeahead, backfill
+//                    from contact positions) other plugins extend
 //   email-quality  — verification status over every contact's emails
 //   reports        — contact-quality tier analysis
 //
+// CSV import/export is handled by the generic import-export plugin.
+//
 // Ported from the legacy Eventuai app: controller/admin/Contact.mjs,
-// ContactAPI.mjs, EmailQuality.mjs, Report.mjs, helper/Importer.mjs.
+// ContactAPI.mjs, EmailQuality.mjs, Report.mjs.
 // ============================================================
 
 import MANIFEST from './manifest.json';
-import { CmsClient, CmsApiError, CmsNotConfiguredError } from './cms';
-import { ADMIN_BASE, bulkDeleteContacts, checkDuplicate, contactsIndex, exportContacts, exportSample, searchJson } from './contacts';
+import { CmsClient, actingToken, CmsApiError, CmsNotConfiguredError, HiddenRecordsError } from './cms';
+import { ADMIN_BASE, bulkDeleteContacts, checkDuplicate, contactsIndex, searchJson, setPrimaryEmail, suggestJson } from './contacts';
+import { contactProfile } from './contact-profile';
 import { emailQualityIndex, setEmailStatus, submitToVerifier, type VerifierEnv } from './email-quality';
-import { confirmImport, importForm, previewImport } from './import';
+import { millionVerifier, type MillionVerifierEnv } from './million-verifier';
 import { contactQualityReport } from './reports';
+import { backfillPass, backfillPreview, organizationsIndex, organizationsSearchJson } from './organizations';
 import { contactsAccessForRequest, forbidden } from './permissions';
-import { adminView, requireTenant, serveViewAsset, tenantClientEnv } from '@lionrockjs/worker-cms-plugin';
+import {
+  adminView,
+  handleTenantConfig,
+  handleTenantEnroll,
+  handleTenantRevoke,
+  requireTenant,
+  serveViewAsset,
+  tenantClientEnv,
+} from '@lionrockjs/worker-cms-plugin';
 
-interface PluginEnv extends VerifierEnv {
+interface PluginEnv extends VerifierEnv, MillionVerifierEnv {
   PLUGIN_SECRET?: string;
   /** Base URL of the CMS Worker (for the Plugin API page read/write API). */
   CMS_URL?: string;
@@ -40,6 +56,16 @@ export default {
   async fetch(request: Request, baseEnv: PluginEnv): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
+
+    if (path === '/__plugin/tenants/enroll') {
+      return handleTenantEnroll(request, baseEnv, { pluginId: MANIFEST.id });
+    }
+    if (path === '/__plugin/tenants/revoke') {
+      return handleTenantRevoke(request, baseEnv);
+    }
+    if (path === '/__plugin/tenants/config') {
+      return handleTenantConfig(request, baseEnv, { tenantVars: MANIFEST.tenantVars });
+    }
 
     // Secret-authenticated host calls resolve their tenant; downstream code
     // then runs against a tenant-scoped env, so every CmsClient built from
@@ -78,6 +104,9 @@ export default {
       try {
         return await handleAdmin(request, env, url);
       } catch (error) {
+        if (error instanceof QualityImportError) return adminView(env.VIEWS, 'Import verifier results', 'error', { heading: 'Invalid verifier report', message: error.message });
+        if (error instanceof QualityKeyMissingError) return adminView(env.VIEWS, 'Contacts', 'error', { heading: 'Email quality key not configured', message: error.message });
+        if (error instanceof HiddenRecordsError) return adminView(env.VIEWS, 'Contacts', 'error', { heading: 'Contacts needs an approval', message: error.message });
         if (error instanceof CmsNotConfiguredError) {
           return adminView(env.VIEWS, 'Contacts', 'error', {
             heading: 'CMS link not configured',
@@ -109,47 +138,73 @@ async function handleAdmin(request: Request, env: PluginEnv, url: URL): Promise<
   }
 
   const access = contactsAccessForRequest(request);
-  if (!access.canView) return forbidden();
+  if (!access.canRead) return forbidden();
   const jsonOnly = wantsJson(url);
-  const cms = new CmsClient(env);
+  const cms = new CmsClient(env, actingToken(request), access.canRevealPii);
   const section = segments[0] || 'contacts';
 
   if (section === 'contacts') {
     const sub = segments[1] ?? '';
-    if (!sub) return contactsIndex(cms, env.VIEWS, url, jsonOnly, access.canEdit);
+    if (!sub) return contactsIndex(cms, env, env.VIEWS, url, access, jsonOnly);
     if (sub === 'bulk-delete' && request.method === 'POST') {
-      if (!access.canEdit) return forbidden();
+      if (!access.canDelete) return forbidden();
       return bulkDeleteContacts(request, cms);
     }
-    if (sub === 'export') return exportContacts(cms, url);
-    if (sub === 'export-sample') return exportSample();
-    if (sub === 'check-duplicate.json') return checkDuplicate(cms, url);
-    if (sub === 'search.json') return searchJson(cms, url);
-    if (sub === 'import') {
-      if (!access.canEdit) return forbidden();
-      if (segments[2] === 'confirm' && request.method === 'POST') return confirmImport(request, cms);
-      if (request.method === 'POST') return previewImport(request, cms, env.VIEWS, jsonOnly);
-      return importForm(env.VIEWS, jsonOnly);
+    if (/^[1-9]\d*$/.test(sub) && segments[2] === 'primary-email' && request.method === 'POST') {
+      if (!access.canUpdate || !access.canRevealPii) return forbidden();
+      return setPrimaryEmail(request, cms, Number(sub));
     }
+    if (sub === 'check-duplicate.json') return checkDuplicate(cms, url, access.canRevealPii);
+    if (sub === 'search.json') return searchJson(cms, url, access.canRevealPii);
+    if (sub === 'suggest.json') return suggestJson(cms, url);
+    if (/^[1-9]\d*$/.test(sub) && segments.length === 2) {
+      if (request.method !== 'GET') return new Response('method not allowed', { status: 405, headers: { Allow: 'GET' } });
+      return contactProfile(cms, env, env.VIEWS, Number(sub), url, access, jsonOnly);
+    }
+  }
+
+  if (section === 'organizations') {
+    const sub = segments[1] ?? '';
+    if (sub === 'search.json') return organizationsSearchJson(cms, url);
+    if (sub === 'backfill') {
+      // Creates organizations and updates contact positions, by their real names.
+      if (!access.canCreate || !access.canUpdate || !access.canRevealPii) return forbidden();
+      if (request.method === 'POST') return backfillPass(cms, env.VIEWS, jsonOnly);
+      return backfillPreview(cms, env.VIEWS, jsonOnly);
+    }
+    return organizationsIndex(cms, env.VIEWS, url, access, jsonOnly);
   }
 
   if (section === 'email-quality') {
+    if (!access.canRevealPii) return forbidden();
+    if (segments[1] === 'import') {
+      if (!access.canUpdate) return forbidden();
+      return await qualityImport(request, cms, env, env.VIEWS, segments[2] === 'confirm', jsonOnly);
+    }
+    if (segments[1] === 'rekey') {
+      if (!access.canUpdate) return forbidden();
+      return qualityRekey(request, cms, env, env.VIEWS, jsonOnly);
+    }
+    if (segments[1] === 'verifier') {
+      if (!access.canUpdate) return forbidden();
+      return millionVerifier(request, cms, env, env.VIEWS, url, segments[2] ?? '', jsonOnly);
+    }
     if (segments[1] === 'status' && request.method === 'POST') {
-      if (!access.canEdit) return forbidden();
-      return setEmailStatus(request, cms);
+      if (!access.canUpdate) return forbidden();
+      return setEmailStatus(request, cms, env);
     }
     if (segments[1] === 'submit' && request.method === 'POST') {
-      if (!access.canEdit) return forbidden();
-      return submitToVerifier(cms, env);
+      if (!access.canUpdate) return forbidden();
+      return submitToVerifier(cms, env, Math.max(0, Number.parseInt(url.searchParams.get('offset') || '0', 10) || 0));
     }
-    return emailQualityIndex(cms, env.VIEWS, env, url, jsonOnly);
+    return emailQualityIndex(cms, env.VIEWS, env, url, jsonOnly, access.canUpdate);
   }
 
   if (section === 'reports') {
-    return contactQualityReport(cms, env.VIEWS, jsonOnly);
+    return contactQualityReport(cms, env.VIEWS, access.canRevealPii, jsonOnly);
   }
 
-  return contactsIndex(cms, env.VIEWS, new URL(`${url.origin}${ADMIN_BASE}/contacts`), jsonOnly, access.canEdit);
+  return contactsIndex(cms, env, env.VIEWS, new URL(`${url.origin}${ADMIN_BASE}/contacts`), access, jsonOnly);
 }
 
 function wantsJson(url: URL): boolean {
@@ -157,3 +212,5 @@ function wantsJson(url: URL): boolean {
   const json = url.searchParams.get('json');
   return format === 'json' || (url.searchParams.has('json') && json !== '0' && json !== 'false');
 }
+
+export { CmsReplay } from '@lionrockjs/worker-cms-plugin';

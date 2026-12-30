@@ -1,41 +1,114 @@
+import { readEmailQuality, qualityEmail, qualityStatus, type QualityKeyEnv } from './email-quality-records';
+import { duplicateContacts } from './contact-duplicates';
+import { contactEmailOptions, hiddenDetails, isMaskedEmail } from './contact-email';
+import { SEARCH_FIELDS, SORTS, searchContacts } from './contact-search';
+import manifest from './manifest.json';
 // ============================================================
-// Contacts admin: list + search, CSV export (+ sample), duplicate check and
+// Contacts admin: list + search, bulk delete, duplicate check and
 // the typeahead JSON other plugin admins consume (the legacy HX equivalent).
-// Authoring stays in the CMS page editor — rows link there.
+// Contacts open in a read-only profile. Authoring uses the CMS page editor.
 //
-// Ported from the legacy controller/admin/Contact.mjs list/search/export
-// surface. Search rides the Plugin API `q` (name/slug/lect LIKE per term), so it
+// Ported from the legacy controller/admin/Contact.mjs list/search surface.
+// CSV import/export is handled by the generic import-export plugin. Search
+// rides the Plugin API's advanced search (see contact-search.ts), so it
 // covers names, emails, organizations and phone digits without a bespoke
 // index.
 // ============================================================
 
-import { CmsClient, PLUGIN_ID, contactEmails, contactNameKey, contactRow, type CmsPage } from './cms';
-import { adminView } from '@lionrockjs/worker-cms-plugin';
+import { CmsClient, PLUGIN_ID, attr, contactRow, isHidden, items, localized, organizationDisplayName } from './cms';
+import type { ContactsAccess } from './permissions';
+import { adminView, parseCmsUser } from '@lionrockjs/worker-cms-plugin';
 
 export const ADMIN_BASE = `/admin/plugins/${PLUGIN_ID}`;
 const LIST_LIMIT = 200;
-const EXPORT_LIMIT = 500;
 
-export async function contactsIndex(cms: CmsClient, views: Fetcher, url: URL, jsonOnly = false, canEdit = false): Promise<Response> {
-  const q = (url.searchParams.get('q') ?? '').trim();
+/** The list's search, filter and sort parameters, without anything unknown. */
+export function listParams(source: { get(key: string): unknown }): URLSearchParams {
+  const params = new URLSearchParams();
+  const value = (key: string) => String(source.get(key) ?? '').trim();
+  if (value('q')) params.set('q', value('q'));
+  if (Object.hasOwn(SEARCH_FIELDS, value('field'))) params.set('field', value('field'));
+  if (/^[1-9]\d*$/.test(value('tag'))) params.set('tag', value('tag'));
+  if (Object.hasOwn(SORTS, value('sort'))) {
+    params.set('sort', value('sort'));
+    params.set('order', value('order') === 'desc' ? 'desc' : 'asc');
+  }
+  return params;
+}
+
+/** Contact tags grouped by taxonomy. Empty when the CMS cannot list tags yet. */
+async function tagChoices(cms: CmsClient, selected: string) {
+  const { taxonomies, tags = [] } = await cms.request<{
+    taxonomies: Array<{ name: string; slug: string }>;
+    tags?: Array<{ id: number; name: string; taxonomy_slug: string }>;
+  }>('GET', `/content-meta?types=contact&tags=${manifest.contentTypes.taxonomyLists.contact.join(',')}`);
+  return taxonomies.map(({ name, slug }) => ({
+    label: name,
+    tags: tags.filter(tag => tag.taxonomy_slug === slug).map(tag => ({ id: tag.id, name: tag.name, selected: String(tag.id) === selected })),
+  })).filter(group => group.tags.length);
+}
+
+export async function contactsIndex(cms: CmsClient, env: QualityKeyEnv, views: Fetcher, url: URL, access: ContactsAccess, jsonOnly = false): Promise<Response> {
+  const filters = listParams(url.searchParams);
+  const { q = '', field = '', tag = '', sort = '', order = '' } = Object.fromEntries(filters);
   const flash = (url.searchParams.get('flash') ?? '').trim();
-  const offset = Math.max(0, Number.parseInt(url.searchParams.get('offset') ?? '0', 10) || 0);
-  const { pages, total } = await cms.list('contact', { q: q || undefined, limit: LIST_LIMIT, offset });
+  // Search pages are whole multiples of the limit.
+  const offset = Math.floor(Math.max(0, Number.parseInt(url.searchParams.get('offset') ?? '0', 10) || 0) / LIST_LIMIT) * LIST_LIMIT;
+  const [{ pages, total }, tagGroups] = await Promise.all([
+    searchContacts(cms, { q, field, tag, sort, order, limit: LIST_LIMIT, offset }, access.canRevealPii),
+    tagChoices(cms, tag),
+  ]);
   const rows = pages.map((page) => contactRow(page));
+  if (access.canRevealPii) {
+    const qualities = await readEmailQuality(cms, env, rows.flatMap(row => row.emails));
+    for (const row of rows) {
+      const quality = qualities.get(qualityEmail(row.email));
+      if (quality) row.emailStatus = qualityStatus(quality.lect);
+    }
+  } else {
+    for (const [index, row] of rows.entries()) {
+      const hidden = hiddenDetails(pages[index].lect);
+      row.email = hidden.email || (row.email ? '***' : '');
+      row.phone ||= hidden.phone;
+      row.emails = [];
+      row.primaryEmail = '';
+      row.primaryEmailOptions = [];
+      row.primaryEmailAction = '';
+      row.emailStatus = '';
+    }
+  }
 
   const params = (extra: Record<string, string>): string => {
-    const search = new URLSearchParams();
-    if (q) search.set('q', q);
+    const search = new URLSearchParams(filters);
     for (const [key, value] of Object.entries(extra)) search.set(key, value);
     const encoded = search.toString();
     return encoded ? `?${encoded}` : '';
   };
 
+  const sortLink = (key: string) => ({
+    href: `${ADMIN_BASE}/contacts${params({ sort: key, order: sort === key && order === 'asc' ? 'desc' : 'asc' })}`,
+    arrow: sort !== key ? '' : order === 'asc' ? '↑' : '↓',
+    direction: sort !== key ? 'none' : order === 'asc' ? 'ascending' : 'descending',
+  });
+  const advanced = new URLSearchParams({ ...(q ? { search1: q } : {}), ...(tag ? { tags1: tag } : {}) });
+
   return adminView(views, 'Contacts', 'contacts', {
     q,
     flash,
-    canEdit,
-    rows,
+    filters: [...filters].map(([name, value]) => ({ name, value })),
+    isFiltered: Boolean(q || tag),
+    sort: sort ? { key: sort, order } : null,
+    sortName: sortLink('name'),
+    sortCompany: sortLink('company'),
+    fields: Object.entries(SEARCH_FIELDS).map(([value, { label }]) => ({ value, label, selected: value === field })),
+    tagGroups,
+    canCreate: access.canCreate,
+    canSetPrimaryEmail: access.canUpdate && access.canRevealPii,
+    canDelete: access.canDelete,
+    rows: rows.map(row => ({
+      ...row,
+      viewHref: `${ADMIN_BASE}/contacts/${row.id}${params(offset ? { offset: String(offset) } : {})}`,
+    })),
     total,
     count: rows.length,
     offset,
@@ -46,9 +119,7 @@ export async function contactsIndex(cms: CmsClient, views: Fetcher, url: URL, js
     searchAction: `${ADMIN_BASE}/contacts`,
     bulkDeleteAction: `${ADMIN_BASE}/contacts/bulk-delete`,
     createHref: `/admin/pages/new?page_type=contact`,
-    exportHref: `${ADMIN_BASE}/contacts/export${params({})}`,
-    exportSampleHref: `${ADMIN_BASE}/contacts/export-sample`,
-    importHref: `${ADMIN_BASE}/contacts/import`,
+    advancedSearchHref: `/admin/advanced-search/contact${advanced.size ? `?${advanced}` : ''}`,
   }, jsonOnly);
 }
 
@@ -56,17 +127,16 @@ export async function contactsIndex(cms: CmsClient, views: Fetcher, url: URL, js
 
 /**
  * POST bulk-delete: `ids` (repeated) from the list's checkboxes, plus the
- * current `q` so the redirect lands back on the same search. The host's batch
+ * list's filters so the redirect lands back on the same search. The host's batch
  * endpoint scopes deletes to this plugin's page types and soft-deletes to
  * trash, so no page_type re-check is needed here.
  */
 export async function bulkDeleteContacts(request: Request, cms: CmsClient): Promise<Response> {
   const form = await request.formData();
-  const q = String(form.get('q') ?? '').trim();
   const ids = [...new Set(form.getAll('ids').map((value) => Number(value)))]
     .filter((id) => Number.isInteger(id) && id > 0);
   const back = (flash: string): Response => {
-    const search = new URLSearchParams(q ? { q } : {});
+    const search = listParams(form);
     search.set('flash', flash);
     return redirect(`${ADMIN_BASE}/contacts?${search.toString()}`);
   };
@@ -75,135 +145,32 @@ export async function bulkDeleteContacts(request: Request, cms: CmsClient): Prom
   return back(`Deleted ${ids.length} contact${ids.length === 1 ? '' : 's'}`);
 }
 
-// ── Export ─────────────────────────────────────────────────────────────────────
-
-/** Columns match the legacy contact export where practical (see import map). */
-const EXPORT_COLUMNS = [
-  'contact_id', 'source', 'prefix', 'suffix', 'gender', 'countryregion', 'nationality',
-  'first_name', 'last_name', 'full_name', 'chinese_name_tc', 'chinese_name_sc',
-  'company_1', 'title_1', 'department_1', 'email_work_1', 'work_phone_1_direct',
-  'mobile_1', 'email_personal_1', 'home_address_1', 'remarks_contact', 'email_status',
-];
-
-export async function exportContacts(cms: CmsClient, url: URL): Promise<Response> {
-  const q = (url.searchParams.get('q') ?? '').trim();
-  const lines: string[] = [EXPORT_COLUMNS.map(csvValue).join(',')];
-  // Bounded pagination keeps each Plugin API call light; EXPORT_LIMIT rows per call.
-  for (let offset = 0; ; offset += EXPORT_LIMIT) {
-    const { pages, total } = await cms.list('contact', { q: q || undefined, limit: EXPORT_LIMIT, offset });
-    for (const page of pages) lines.push(exportRow(page).map(csvValue).join(','));
-    if (offset + pages.length >= total || pages.length === 0) break;
-  }
-  return csvResponse(lines.join('\n'), q ? `contacts-search-${Date.now()}.csv` : `contacts-export-${Date.now()}.csv`);
-}
-
-export function exportSample(): Response {
-  const sample = [
-    EXPORT_COLUMNS.map(csvValue).join(','),
-    EXPORT_COLUMNS.map((column) => csvValue(sampleValue(column))).join(','),
-  ].join('\n');
-  return csvResponse(sample, 'contacts-sample.csv');
-}
-
-function exportRow(page: CmsPage): string[] {
-  const lect = page.lect;
-  const row = contactRow(page);
-  const attrOf = (key: string): string => String((lect[key] as string | number | undefined) ?? '');
-  const loc = (key: string, lang = 'en'): string => {
-    const value = lect[key];
-    if (value && typeof value === 'object' && !Array.isArray(value)) return String((value as Record<string, unknown>)[lang] ?? '');
-    return typeof value === 'string' ? value : '';
-  };
-  const firstPosition = (Array.isArray(lect.position) ? lect.position[0] as Record<string, unknown> : undefined) ?? {};
-  const posLoc = (key: string): string => {
-    const value = firstPosition[key];
-    if (value && typeof value === 'object' && !Array.isArray(value)) return String((value as Record<string, unknown>).en ?? '');
-    return typeof value === 'string' ? value : '';
-  };
-  const firstHome = (Array.isArray(lect.home) ? lect.home[0] as Record<string, unknown> : undefined) ?? {};
-  const mobile = (Array.isArray(lect.phone) ? lect.phone as Array<Record<string, unknown>> : [])
-    .find((entry) => String(entry.type ?? '').toLowerCase() !== 'home');
-  const personalEmail = (Array.isArray(lect.email) ? lect.email[0] as Record<string, unknown> : undefined) ?? {};
-  return [
-    attrOf('id') || String(page.id),
-    attrOf('source'),
-    attrOf('prefix'),
-    attrOf('suffix'),
-    attrOf('gender'),
-    attrOf('region'),
-    attrOf('nationality'),
-    loc('first_name'),
-    loc('last_name'),
-    loc('full_name'),
-    loc('full_name', 'zh-hant'),
-    loc('full_name', 'zh-hans'),
-    row.organization,
-    row.title,
-    posLoc('department'),
-    String(firstPosition.email ?? ''),
-    String(firstPosition.direct_phone ?? ''),
-    String(mobile?.phone ?? ''),
-    String(personalEmail.email ?? ''),
-    (() => {
-      const value = firstHome.address;
-      if (value && typeof value === 'object' && !Array.isArray(value)) return String((value as Record<string, unknown>).en ?? '');
-      return typeof value === 'string' ? value : '';
-    })(),
-    attrOf('remarks'),
-    attrOf('email_status'),
-  ];
-}
-
-function sampleValue(column: string): string {
-  const samples: Record<string, string> = {
-    contact_id: 'C-1001',
-    source: 'website',
-    prefix: 'Ms.',
-    gender: 'F',
-    countryregion: 'Hong Kong',
-    first_name: 'Ada',
-    last_name: 'Lovelace',
-    full_name: 'Ada Lovelace',
-    chinese_name_tc: '愛達',
-    company_1: 'Analytical Engines Ltd',
-    title_1: 'Director',
-    email_work_1: 'ada@example.com',
-    work_phone_1_direct: '+852 1234 5678',
-    mobile_1: '+852 9876 5432',
-    email_personal_1: 'ada@personal.example',
-    remarks_contact: 'VIP',
-  };
-  return samples[column] ?? '';
-}
-
 // ── Duplicate check ────────────────────────────────────────────────────────────
 
 /**
  * `GET check-duplicate.json?email=&name=` — matches by any of the contact's
  * emails first, then by display name (legacy check_duplicate semantics).
  */
-export async function checkDuplicate(cms: CmsClient, url: URL): Promise<Response> {
+export async function checkDuplicate(cms: CmsClient, url: URL, canRevealPii: boolean): Promise<Response> {
   const email = (url.searchParams.get('email') ?? '').trim().toLowerCase();
   const name = (url.searchParams.get('name') ?? '').trim().toLowerCase();
-  if (!email && !name) return Response.json({ duplicates: [] });
+  if (email && !canRevealPii) return new Response('Email lookup requires permission to reveal personal data.', { status: 403 });
+  const phone = (url.searchParams.get('phone') ?? '').trim();
+  if (isMaskedEmail(email)) return new Response('A masked email cannot be searched.', { status: 400 });
+  if (!email && !name && !phone) return Response.json({ duplicates: [] });
 
-  const matches = new Map<number, CmsPage>();
-  if (email) {
-    const { pages } = await cms.list('contact', { q: email, limit: 50 });
-    for (const page of pages) {
-      if (contactEmails(page.lect).includes(email)) matches.set(page.id, page);
-    }
-  }
-  if (name) {
-    const { pages } = await cms.list('contact', { q: name, limit: 50 });
-    for (const page of pages) {
-      if (contactNameKey(page) === name) matches.set(page.id, page);
-    }
-  }
+  const exclude = Number(url.searchParams.get('exclude'));
+  const matches = (await duplicateContacts(cms, email, name, phone, canRevealPii)).filter((page) => page.id !== exclude);
   return Response.json({
-    duplicates: [...matches.values()].map((page) => {
+    duplicates: matches.slice(0, 9).map((page) => {
       const row = contactRow(page);
-      return { id: row.id, name: row.name, email: row.email, organization: row.organization };
+      return {
+        id: row.id,
+        name: row.name,
+        email: canRevealPii ? row.email : '',
+        phone: canRevealPii ? row.phone : '',
+        organization: row.organization,
+      };
     }),
   });
 }
@@ -214,33 +181,68 @@ export async function checkDuplicate(cms: CmsClient, url: URL): Promise<Response
  * `GET search.json?q=` — consumed cross-plugin from the browser (same-origin
  * admin proxy), e.g. by the events plugin's add-from-contacts page.
  */
-export async function searchJson(cms: CmsClient, url: URL): Promise<Response> {
+export async function searchJson(cms: CmsClient, url: URL, canRevealPii: boolean): Promise<Response> {
   const q = (url.searchParams.get('q') ?? '').trim();
   if (!q) return Response.json({ contacts: [] });
-  const { pages } = await cms.list('contact', { q, limit: 20 });
+  const { pages } = await searchContacts(cms, { q, limit: 20 }, canRevealPii);
   return Response.json({
     contacts: pages.map((page) => {
       const row = contactRow(page);
-      return { id: row.id, name: row.name, email: row.email, organization: row.organization, title: row.title };
+      return { id: row.id, name: row.name, email: canRevealPii ? row.email : '', organization: row.organization, title: row.title };
     }),
   });
 }
 
-// ── Shared ─────────────────────────────────────────────────────────────────────
+// ── Contact editor suggestions ─────────────────────────────────────────────────
 
-export function csvValue(value: string): string {
-  return `"${value.replaceAll('"', '""')}"`;
+/**
+ * `GET suggest.json?field=&q=&lang=` — company, client and source values already
+ * in use, for the contact editor. Companies and clients need two characters;
+ * sources are few, so the ones on recent contacts are listed without a search.
+ */
+export async function suggestJson(cms: CmsClient, url: URL): Promise<Response> {
+  const field = url.searchParams.get('field') ?? '';
+  const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+  const lang = url.searchParams.get('lang') || 'en';
+  if (!['organization_name', 'client', 'source'].includes(field)) return new Response('unknown field', { status: 400 });
+  if (field !== 'source' && q.length < 2) return Response.json({ values: [] });
+
+  const [contacts, organizations] = await Promise.all([
+    cms.list('contact', { q: q || undefined, limit: 100, count: false }),
+    field === 'organization_name' ? cms.list('organization', { q, limit: 20, count: false }) : { pages: [] },
+  ]);
+  const found = new Map<string, string>();
+  for (const raw of [
+    ...organizations.pages.map((page) => organizationDisplayName(page, lang)),
+    ...contacts.pages.flatMap(({ lect }) => field === 'source'
+      ? [attr(lect, 'source')]
+      : items(lect, 'position').map((position) => localized(position, field, lang))),
+  ]) {
+    const value = raw.trim();
+    const key = value.toLowerCase();
+    if (value && !isHidden(value) && key.includes(q) && !found.has(key)) found.set(key, value);
+  }
+  return Response.json({ values: [...found.values()].sort((a, b) => a.localeCompare(b)).slice(0, 50) });
 }
+
+// ── Shared ─────────────────────────────────────────────────────────────────────
 
 function redirect(location: string): Response {
   return new Response(null, { status: 303, headers: { Location: location } });
 }
 
-function csvResponse(body: string, filename: string): Response {
-  return new Response(body, {
-    headers: {
-      'content-type': 'text/csv; charset=utf-8',
-      'content-disposition': `attachment; filename="${filename}"`,
-    },
-  });
+/** Change just the preferred eDM address; reject values no longer on this contact. */
+export async function setPrimaryEmail(request: Request, cms: CmsClient, id: number): Promise<Response> {
+  const form = await request.formData();
+  const page = await cms.get(id);
+  if (page.page_type !== 'contact') return new Response('not found', { status: 404 });
+  const selected = String(form.get('primary_email') ?? '').trim();
+  if (isMaskedEmail(selected)) return new Response('A masked email cannot be selected.', { status: 400 });
+  if (isMaskedEmail(page.lect.primary_email)) return new Response('The primary email is hidden.', { status: 403 });
+  const option = contactEmailOptions(page.lect).find(option => option.email.toLowerCase() === selected.toLowerCase());
+  if (selected && !option) return new Response('Select an email currently belonging to this contact.', { status: 400 });
+  await cms.request('PUT', `/pages/${id}`, { body: { lect: { primary_email: option?.email ?? '' } }, actingUserId: parseCmsUser(request.headers.get('x-cms-user')).id });
+  const params = listParams(form);
+  params.set('flash', 'Primary eDM email updated');
+  return redirect(`${ADMIN_BASE}/contacts?${params}`);
 }

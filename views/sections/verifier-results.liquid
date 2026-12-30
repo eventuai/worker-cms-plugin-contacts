@@ -1,0 +1,42 @@
+<link rel="stylesheet" href="/admin/plugins/contacts/assets/contacts.css">
+<div class="flex items-center justify-between gap-4 mb-4">
+  <div>
+    <a class="inline-block text-xs text-gray-500 mb-1 hover:text-indigo-700" href="{{ backHref }}">← Million Verifier</a>
+    <h1 class="text-2xl font-bold text-gray-900">{% if progress %}Continue import{% else %}Review results{% endif %}</h1>
+    <p class="mt-1 text-sm text-gray-500">{{ name }}</p>
+  </div>
+</div>
+
+<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 contacts-mb-4">
+  {% if progress %}
+  <p class="text-sm text-gray-700">Saved {{ start }} of {{ total }} results. Continue until all are saved.</p>
+  {% else %}
+  <p class="text-sm text-gray-700">{{ total }} results: {{ counts.verified }} verified, {{ counts.risky }} risky, {{ counts.invalid }} invalid.</p>
+  <p class="mt-1 text-sm text-gray-500">{{ created }} new, {{ replaced }} replaced.{% if skipped > 0 %} {{ skipped }} rows without a usable result are skipped.{% endif %}</p>
+  {% endif %}
+  <form method="post" action="{{ action }}" class="contacts-mt-4">
+    <input type="hidden" name="file_id" value="{{ fileId }}">
+    <input type="hidden" name="start" value="{{ start }}">
+    <button class="inline-block px-4 py-2 rounded-lg text-sm font-semibold border border-transparent bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer" type="submit">{% if progress %}Continue import{% else %}Import results{% endif %}</button>
+  </form>
+</div>
+
+{% unless progress %}
+<div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
+  <table class="w-full text-left text-sm">
+    <thead class="bg-gray-50 border-b border-gray-200">
+      <tr>
+        <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Email</th>
+        <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Status</th>
+        <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Result</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-gray-100">
+      {% for row in rows %}
+      <tr><td class="px-6 py-3 text-sm text-gray-700">{{ row.email }}</td><td class="px-6 py-3 text-sm text-gray-700">{{ row.status }}</td><td class="px-6 py-3 text-sm text-gray-700">{{ row.result }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if more > 0 %}<p class="mt-1 text-sm text-gray-500">{{ more }} more are not listed here.</p>{% endif %}
+{% endunless %}
