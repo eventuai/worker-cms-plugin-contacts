@@ -61,7 +61,7 @@ export const isHidden = (value: unknown): boolean => typeof value === 'string' &
 
 /** The CMS masked a record of someone who may see it: the plugin itself is not approved. */
 export class HiddenRecordsError extends Error {
-  constructor() { super('The CMS hides names and contact details from this plugin. Ask an administrator to approve “See real names and contact details” for contact, organization and email_quality under Plugins → Contacts → Page types.'); }
+  constructor() { super('The CMS hides names and contact details from this plugin. Ask an administrator to approve “See personal data (PII and SPI)” for contact, organization and email_quality under Plugins → Contacts → Page types.'); }
 }
 
 export class CmsClient extends BaseCmsClient {

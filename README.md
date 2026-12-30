@@ -23,7 +23,7 @@ Contacts links to the host's contact-scoped advanced search, preserving the curr
 ## Approve names and contact details
 
 The CMS sends `***` for every name, email and phone until an administrator
-approves **See real names and contact details** for `contact`, `organization`
+approves **See personal data (PII and SPI)** for `contact`, `organization`
 and `email_quality` under **Plugins → Contacts → Page types**. Until then people
 with PII reveal see a page saying what to approve instead of the contacts, so
 nothing is matched against, saved over or sent to a verifier by mistake.
